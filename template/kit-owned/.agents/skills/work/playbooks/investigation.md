@@ -13,4 +13,4 @@ Investigation requests are strictly read-only. Deliver a cited explanation or tr
 
 ## Done
 
-State the answer plainly, name the files/commits/data inspected, and stop without editing code. Once findings point to a fix, switch to `playbooks/bug-fix.md` or `playbooks/feature.md`.
+State the answer plainly, name the files/commits/data inspected, and stop without editing code. For "are we sure?" questions, give your real judgment with reasons and push back if the premise itself is wrong. Once findings point to a fix, switch to `playbooks/bug-fix.md` or `playbooks/feature.md`.
