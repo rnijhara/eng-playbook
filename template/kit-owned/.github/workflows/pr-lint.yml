@@ -1,0 +1,16 @@
+# managed by eng-playbook, edit upstream
+name: PR Briefing Lint
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+jobs:
+  pr-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate required PR briefing sections (Why + Verification)
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: python3 ./scripts/pr-lint.py

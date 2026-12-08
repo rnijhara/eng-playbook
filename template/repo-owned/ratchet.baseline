@@ -1,0 +1,10 @@
+# Pattern-count ratchet ceilings enforced by ./scripts/ratchet.sh
+# Format (5 pipe-separated fields):
+#   rule_id|max_count|comma_separated_globs|extended_regex|replacement_hint
+#
+# Example:
+#   ts_any|12|*.ts,*.tsx|\bany\b|Use an explicit domain type or unknown at boundaries
+#   bare_form_action|6|apps/web/src/*.tsx|<form\s+action=|Use <ActionForm> from src/ui/ActionForm.tsx
+#
+# Inline exceptions must include reason, expiry date, and human approver:
+#   // ratchet-ignore: ts_any | legacy vendor payload | expires:2027-03-01 | approved-by:@tech-lead

@@ -1,0 +1,11 @@
+# Require explicit human approval before loosening any verification or CI gate.
+# Replace @org/eng-leads with your actual GitHub team or maintainer handles.
+
+/ratchet.baseline           @org/eng-leads
+/scripts/check              @org/eng-leads
+/scripts/ratchet.sh         @org/eng-leads
+/scripts/pr-lint.py         @org/eng-leads
+/.github/workflows/         @org/eng-leads
+/.github/CODEOWNERS         @org/eng-leads
+/AGENTS.md                  @org/eng-leads
+/CLAUDE.md                  @org/eng-leads

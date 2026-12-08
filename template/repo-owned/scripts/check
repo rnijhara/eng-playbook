@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Single source of truth for local and CI verification.
+# Both developers/agents locally and .github/workflows/check.yml run this exact script.
+
+echo "==> Ratchet checks"
+./scripts/ratchet.sh
+
+# TODO: Replace with your repository's real lint, typecheck, test, and build commands.
+# Example (Node/TypeScript):
+#   pnpm lint
+#   pnpm typecheck
+#   pnpm test
+#   pnpm build
+#
+# Example (Python):
+#   ruff check .
+#   mypy .
+#   pytest
+#
+# Example (Go):
+#   go vet ./...
+#   go test ./...
+#   go build ./...
+
+echo "check: OK"
