@@ -97,5 +97,3 @@ Expected answer: `./scripts/check` and `.agents/skills/work/playbooks/bug-fix.md
 1. **Week 1 (Enforcement):** Run `init-repo.sh` on one active repo, wire `./scripts/check`, enable `check.yml` + `pr-lint.yml` + `CODEOWNERS`, and add your first 1 to 2 `ratchet.baseline` rules from recent PR pain.
 2. **Week 2 (Live Proof):** Run `create-verification-skill` once on that repo so agents can verify changes end to end.
 3. **Week 3 (Compounding):** Review the Rule Table in retro, run `correct` on any recurring review comments, and roll out to the next repos once the first pilot feels smooth.
-
-See [NOTICE](NOTICE) for MIT attribution to Lauren Tan (`pstack`).
