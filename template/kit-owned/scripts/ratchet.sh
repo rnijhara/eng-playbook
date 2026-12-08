@@ -2,6 +2,11 @@
 # managed by eng-playbook, edit upstream
 set -euo pipefail
 
+# Always scope to the directory containing scripts/ratchet.sh so running either
+# ./scripts/ratchet.sh or ./apps/<app>/scripts/ratchet.sh from repo root works identically.
+SCOPE_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$SCOPE_DIR"
+
 BASELINE_FILE="${RATCHET_BASELINE:-ratchet.baseline}"
 TIGHTEN=0
 

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 # managed by eng-playbook, edit upstream
-"""Validate PR descriptions require real Why and Verification evidence."""
+"""Validate PR descriptions require real rationale and verification evidence."""
 
+import argparse
 import os
 import re
 import sys
 
-REQUIRED_SECTIONS = ("Why", "Verification")
+DEFAULT_SECTIONS = ("Why", "Verification")
 
 BOILERPLATE_PATTERNS = [
     r"^(n/?a|none|tbd|todo|wip|\.+|-+)$",
@@ -40,11 +41,11 @@ def is_boilerplate(text: str) -> bool:
     return False
 
 
-def validate_pr_body(body: str) -> list[str]:
+def validate_pr_body(body: str, required_sections: tuple[str, ...] = DEFAULT_SECTIONS) -> list[str]:
     errors: list[str] = []
     sections = parse_sections(body)
 
-    for sec in REQUIRED_SECTIONS:
+    for sec in required_sections:
         key = sec.lower()
         if key not in sections:
             errors.append(f"Missing required section '## {sec}'.")
@@ -62,23 +63,40 @@ def validate_pr_body(body: str) -> list[str]:
     return errors
 
 
+def parse_section_list(raw: str | None) -> tuple[str, ...]:
+    if not raw:
+        return DEFAULT_SECTIONS
+    parts = tuple(s.strip() for s in raw.split(",") if s.strip())
+    return parts or DEFAULT_SECTIONS
+
+
 def main() -> int:
-    if len(sys.argv) > 1 and sys.argv[1] != "-":
-        with open(sys.argv[1], encoding="utf-8") as fh:
+    parser = argparse.ArgumentParser(description="Validate required PR description sections.")
+    parser.add_argument("file", nargs="?", default=None, help="Path to PR body file, or '-' for stdin")
+    parser.add_argument(
+        "--sections",
+        default=os.environ.get("PR_LINT_SECTIONS", ""),
+        help="Comma-separated list of required H2 section names (default: 'Why,Verification')",
+    )
+    args = parser.parse_args()
+
+    if args.file and args.file != "-":
+        with open(args.file, encoding="utf-8") as fh:
             body = fh.read()
-    elif "PR_BODY" in os.environ:
+    elif "PR_BODY" in os.environ and args.file != "-":
         body = os.environ["PR_BODY"]
     else:
         body = sys.stdin.read()
 
-    errors = validate_pr_body(body)
+    required = parse_section_list(args.sections)
+    errors = validate_pr_body(body, required)
     if errors:
         print("PR body check failed:", file=sys.stderr)
         for err in errors:
             print(f"  - {err}", file=sys.stderr)
         return 1
 
-    print("PR body check passed.")
+    print(f"PR body check passed ({', '.join(required)}).")
     return 0
 
 

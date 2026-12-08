@@ -10,7 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Validate required PR briefing sections (Why + Verification)
+      - name: Validate required PR briefing sections
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
+          PR_LINT_SECTIONS: "Why,Verification"
         run: python3 ./scripts/pr-lint.py

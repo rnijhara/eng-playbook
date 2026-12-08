@@ -13,7 +13,7 @@ Run this before pushing and opening any PR.
   3. Links to external specs, issues, or upstream bugs
   4. Non-obvious behavior forced by an external dependency you cannot reshape
   5. Active `ratchet-ignore` lines with reason, expiry date, and approver
-- **Story-ordered green commits:** Rebase into small, landable commits (`type(scope): subject`, naming the real symbol). Example: failing test commit then fix commit inside one PR; subtraction commit before reshape commit. Every merged PR keeps `main` green.
+- **Story-ordered green commits:** Rebase into small, landable commits. Follow the repo's `.commitlintrc*` rules if present (including required scopes or ticket footers such as `PROJ-1234`); otherwise use `type(scope): subject`, naming the real symbol. Example: failing test commit then fix commit inside one PR; subtraction commit before reshape commit. Every merged PR keeps `main` green.
 
 ## 2. Blast-radius check (conditional, 5 minutes)
 
@@ -27,13 +27,15 @@ Run `./scripts/check` and confirm zero errors. Run the repo's `.agents/skills/ve
 
 ## 4. Write the PR briefing (<40 lines)
 
-Title: `type(scope): subject`. Open ready (`draft: false` unless explicitly WIP).
+If the repo already has `.github/pull_request_template.md`, follow its title format and required headings (such as Jira ticket links and `## What Changed` / `## Test Evidence`) while keeping real proof in the verification/evidence section.
+
+Otherwise, use title `type(scope): subject`, open ready (`draft: false` unless explicitly WIP), and include:
 
 Required headings (enforced by CI):
 - `## Why` (the goal or user problem, in 1 to 3 sentences)
 - `## Verification` (exact commands run + observed output, screenshots/video, or DB readback; never "tests pass" or "it compiles")
 
-Include optional headings only when non-empty (drop empty ones):
+Optional headings (include only when non-empty; drop empty ones):
 - `## What changed`
 - `## Scope`
 - `## Tradeoffs` (only rejected alternatives a reviewer would otherwise ask about; for cross-PR decisions, also link a `decision`-labeled issue)

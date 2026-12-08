@@ -99,12 +99,76 @@ with tempfile.TemporaryDirectory() as tmp:
     run(["./scripts/ratchet.sh", "--tighten"], green)
     run(["./scripts/ratchet.sh"], green)
 
-    # 5. PR lint checks
+    # 5. PR lint checks (default Why/Verification + custom --sections)
     pr_lint = str(green / "scripts/pr-lint.py")
     run(["python3", pr_lint], green, expect_ok=False, input_text="")
     run(["python3", pr_lint], green, expect_ok=False, input_text="## Why\nFix retry bug.\n\n## Verification\ntests pass\n")
     run(["python3", pr_lint], green, expect_ok=False, input_text=(green / ".github/pull_request_template.md").read_text())
     run(["python3", pr_lint], green, expect_ok=True, input_text="## Why\nFix duplicate writes on retry.\n\n## Verification\nRan `./scripts/check` and replayed retry fixture: 1 row written.\n")
+    run(
+        ["python3", pr_lint, "--sections", "What Changed,Test Evidence"],
+        green,
+        expect_ok=True,
+        input_text="## What Changed\nShow each guest transfer flight in manifest.\n\n## Test Evidence\nRan `vitest run` (18 passed) and verified `/trips/EX123` locally.\n",
+    )
+    run(
+        ["python3", pr_lint, "--sections", "What Changed,Test Evidence"],
+        green,
+        expect_ok=False,
+        input_text="## What Changed\nShow each guest transfer flight.\n\n## Test Evidence\ntests pass\n",
+    )
+
+    # 6. Monorepo --subdir test (zero blast radius on root & sibling apps)
+    mono = tmp_path / "monorepo"
+    (mono / "apps/web-app/src").mkdir(parents=True)
+    (mono / "apps/other-app/src").mkdir(parents=True)
+    (mono / ".github").mkdir(parents=True)
+    run(["git", "init", "-q"], mono)
+    root_agents = "# Root Monorepo AGENTS\n\nDo not touch.\n"
+    root_pr_tpl = "## What Changed\n\n## Test Evidence\n"
+    (mono / "AGENTS.md").write_text(root_agents)
+    (mono / ".github/pull_request_template.md").write_text(root_pr_tpl)
+    (mono / "apps/web-app/src/view.ts").write_text("const a: any = 1;\n")
+    (mono / "apps/other-app/src/legacy.ts").write_text("const b: any = 1;\nconst c: any = 2;\nconst d: any = 3;\n")
+
+    run(
+        [
+            str(kit / "scripts/init-repo.sh"),
+            "--subdir", "apps/web-app",
+            "--pr-sections", "What Changed,Test Evidence",
+            str(mono),
+        ],
+        mono,
+    )
+    # Root files must be completely untouched
+    assert (mono / "AGENTS.md").read_text() == root_agents
+    assert (mono / ".github/pull_request_template.md").read_text() == root_pr_tpl
+    assert not (mono / ".github/CODEOWNERS").exists()
+    assert not (mono / ".github/workflows/check.yml").exists()
+    # App-scoped files and path-filtered workflows must exist
+    assert (mono / "apps/web-app/AGENTS.md").exists()
+    assert (mono / "apps/web-app/.agents/skills/work/SKILL.md").exists()
+    check_wf = (mono / ".github/workflows/check-web-app.yml").read_text()
+    assert "'apps/web-app/**'" in check_wf and "./apps/web-app/scripts/check" in check_wf
+    pr_wf = (mono / ".github/workflows/pr-lint-web-app.yml").read_text()
+    assert "'apps/web-app/**'" in pr_wf and 'PR_LINT_SECTIONS: "What Changed,Test Evidence"' in pr_wf
+    # Ratchet inside apps/web-app must count ONLY web-app (1), ignoring other-app (3), even when invoked from repo root
+    (mono / "apps/web-app/ratchet.baseline").write_text("no_any|1|src/*.ts|\\bany\\b|Use explicit type\n")
+    run(["./apps/web-app/scripts/check"], mono)
+    # --update in --subdir mode preserves repo-owned files and refreshes kit files
+    (mono / "apps/web-app/.agents/skills/work/SKILL.md").write_text("tampered\n")
+    run(
+        [
+            str(kit / "scripts/init-repo.sh"),
+            "--update",
+            "--subdir", "apps/web-app",
+            "--pr-sections", "What Changed,Test Evidence",
+            str(mono),
+        ],
+        mono,
+    )
+    assert "# Work" in (mono / "apps/web-app/.agents/skills/work/SKILL.md").read_text()
+    assert "no_any|1|" in (mono / "apps/web-app/ratchet.baseline").read_text()
 
 print("eng-playbook self-test: ALL PASSED")
 PY

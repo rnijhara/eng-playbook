@@ -2,7 +2,9 @@
 set -euo pipefail
 
 # Single source of truth for local and CI verification.
-# Both developers/agents locally and .github/workflows/check.yml run this exact script.
+# Both developers/agents locally and CI workflows run this exact script.
+SCOPE_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$SCOPE_DIR"
 
 echo "==> Ratchet checks"
 ./scripts/ratchet.sh

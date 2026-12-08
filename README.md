@@ -15,12 +15,21 @@ It runs `init-repo.sh` deterministically, then inspects your stack/history (or s
 
 **Option B (Manual CLI):**
 ```bash
-# First-time setup (safe on brownfield repos; merges into existing AGENTS.md)
+# Single-app repo (safe on brownfield repos; merges into existing AGENTS.md)
 ./scripts/init-repo.sh /path/to/your-repo
 
-# Later, pull kit updates without touching repo-owned files
+# Single app inside a monorepo (isolated pilot; path-filtered CI; zero impact on other apps)
+./scripts/init-repo.sh \
+  --subdir apps/web-app \
+  --pr-sections "What Changed,Test Evidence" \
+  /path/to/monorepo
+
+# Pull kit updates later without touching repo-owned files
 ./scripts/init-repo.sh --update /path/to/your-repo
+./scripts/init-repo.sh --update --subdir apps/web-app /path/to/monorepo
 ```
+
+Optional flags: `--skills-dir <relpath>` (e.g., `.claude/skills` if the repo already standardizes on it) and `--no-pr-lint` (skip PR body lint workflow).
 
 If running Option B manually, finish in your target repo by:
 1. Filling in `./scripts/check` with your lint, typecheck, test, and build commands.

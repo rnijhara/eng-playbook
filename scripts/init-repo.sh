@@ -8,19 +8,29 @@ KIT_OWNED="$KIT_ROOT/template/kit-owned"
 REPO_OWNED="$KIT_ROOT/template/repo-owned"
 
 MODE="init"
+SUBDIR=""
+SKILLS_DIR_OPT=""
+PR_SECTIONS="Why,Verification"
+SKIP_PR_LINT=0
 TARGET_DIR=""
 
 usage() {
   cat <<'EOF'
 Usage:
-  init-repo.sh [--update] <target-repo-dir>
+  init-repo.sh [options] <target-repo-dir>
 
-Modes:
-  (default)  First-time init: installs kit-owned files, creates missing repo-owned files,
-             and inserts the managed eng-playbook block into AGENTS.md.
-  --update   Updates kit-owned files and refreshes the marked block inside AGENTS.md.
-             Never overwrites repo-owned files (Rule Table, ratchet.baseline, scripts/check,
-             CODEOWNERS, pull_request_template.md, or repo-generated verify-* skills).
+Options:
+  --update                 Update kit-owned files and refresh the managed AGENTS.md block.
+                           Never overwrites repo-owned files or generated verify-* skills.
+  --subdir <relpath>       Monorepo app-scoped install (e.g., --subdir apps/web-app).
+                           Installs AGENTS.md, scripts/check, ratchet, and skills inside <relpath>,
+                           adds path-filtered CI workflows, and leaves root repo files untouched.
+  --skills-dir <relpath>   Override where kit skills are installed relative to repo root
+                           (default: .agents/skills, or <subdir>/.agents/skills with --subdir).
+  --pr-sections <csv>      Required PR body H2 headings for pr-lint (default: "Why,Verification").
+                           Example for existing org templates: --pr-sections "What Changed,Test Evidence"
+  --no-pr-lint             Skip installing the PR briefing lint workflow.
+  -h, --help               Show this help.
 EOF
 }
 
@@ -28,6 +38,22 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --update)
       MODE="update"
+      shift
+      ;;
+    --subdir)
+      SUBDIR="${2:-}"
+      shift 2
+      ;;
+    --skills-dir)
+      SKILLS_DIR_OPT="${2:-}"
+      shift 2
+      ;;
+    --pr-sections)
+      PR_SECTIONS="${2:-}"
+      shift 2
+      ;;
+    --no-pr-lint)
+      SKIP_PR_LINT=1
       shift
       ;;
     -h|--help)
@@ -60,35 +86,200 @@ fi
 
 TARGET_DIR="$(cd "$TARGET_DIR" && pwd)"
 
+# Normalize SUBDIR (strip leading ./ and trailing /)
+SUBDIR="${SUBDIR#./}"
+SUBDIR="${SUBDIR%/}"
+
+if [[ -n "$SUBDIR" ]]; then
+  SCOPE_DIR="$TARGET_DIR/$SUBDIR"
+  if [[ ! -d "$SCOPE_DIR" ]]; then
+    echo "Error: subdir '$SCOPE_DIR' does not exist" >&2
+    exit 1
+  fi
+  SCOPE_PREFIX="$SUBDIR/"
+  SLUG="$(basename "$SUBDIR" | tr -cs 'A-Za-z0-9._-' '-' | sed 's/^-//;s/-$//')"
+else
+  SCOPE_DIR="$TARGET_DIR"
+  SCOPE_PREFIX=""
+  SLUG=""
+fi
+
+# Determine skills directory relative to repo root
+if [[ -n "$SKILLS_DIR_OPT" ]]; then
+  SKILLS_REL="${SKILLS_DIR_OPT#./}"
+  SKILLS_REL="${SKILLS_REL%/}"
+else
+  SKILLS_REL="${SCOPE_PREFIX}.agents/skills"
+fi
+
+# Compute how AGENTS.md inside SCOPE_DIR references the skills directory
+if [[ -n "$SUBDIR" && "$SKILLS_REL" == "${SCOPE_PREFIX}"* ]]; then
+  AGENTS_SKILLS_REF="${SKILLS_REL#"$SCOPE_PREFIX"}"
+else
+  AGENTS_SKILLS_REF="$SKILLS_REL"
+fi
+
 CREATED=()
 UPDATED=()
 REMOVED=()
 SKIPPED=()
 WARNINGS=()
-
-MANIFEST_FILE="$TARGET_DIR/.eng-playbook-manifest"
 NEW_MANIFEST=()
 
-# 1. Copy kit-owned files (always written in both init and --update)
-while IFS= read -r -d '' src; do
-  rel="${src#"$KIT_OWNED"/}"
-  NEW_MANIFEST+=("$rel")
-  dest="$TARGET_DIR/$rel"
+install_kit_file() {
+  local src="$1"
+  local rel_from_repo="$2"
+  local dest="$TARGET_DIR/$rel_from_repo"
+  NEW_MANIFEST+=("$rel_from_repo")
   mkdir -p "$(dirname "$dest")"
   if [[ -f "$dest" ]]; then
     if ! cmp -s "$src" "$dest"; then
       cp -p "$src" "$dest"
-      UPDATED+=("$rel")
+      UPDATED+=("$rel_from_repo")
     else
-      SKIPPED+=("$rel (unchanged)")
+      SKIPPED+=("$rel_from_repo (unchanged)")
     fi
   else
     cp -p "$src" "$dest"
-    CREATED+=("$rel")
+    CREATED+=("$rel_from_repo")
   fi
-done < <(find "$KIT_OWNED" -type f -print0 | sort -z)
+}
 
-# 1b. Prune stale kit-owned files removed in newer kit versions (never touches repo-owned files)
+write_generated_kit_file() {
+  local rel_from_repo="$1"
+  local content="$2"
+  local dest="$TARGET_DIR/$rel_from_repo"
+  NEW_MANIFEST+=("$rel_from_repo")
+  mkdir -p "$(dirname "$dest")"
+  local tmp
+  tmp="$(mktemp)"
+  printf '%s' "$content" > "$tmp"
+  if [[ -f "$dest" ]]; then
+    if ! cmp -s "$tmp" "$dest"; then
+      mv "$tmp" "$dest"
+      UPDATED+=("$rel_from_repo")
+    else
+      rm -f "$tmp"
+      SKIPPED+=("$rel_from_repo (unchanged)")
+    fi
+  else
+    mv "$tmp" "$dest"
+    CREATED+=("$rel_from_repo")
+  fi
+}
+
+install_repo_file() {
+  local src="$1"
+  local rel_from_repo="$2"
+  local dest="$TARGET_DIR/$rel_from_repo"
+  mkdir -p "$(dirname "$dest")"
+  if [[ -e "$dest" ]]; then
+    SKIPPED+=("$rel_from_repo (repo-owned, kept)")
+    if [[ "$(basename "$rel_from_repo")" == "CLAUDE.md" ]] && ! grep -q "@AGENTS.md" "$dest" 2>/dev/null; then
+      WARNINGS+=("Existing $rel_from_repo does not import @AGENTS.md. Consider adding '@AGENTS.md' at the top.")
+    fi
+  else
+    cp -p "$src" "$dest"
+    CREATED+=("$rel_from_repo")
+  fi
+}
+
+# 1. Install kit-owned skills
+while IFS= read -r -d '' src; do
+  rel_in_skills="${src#"$KIT_OWNED/.agents/skills"/}"
+  install_kit_file "$src" "$SKILLS_REL/$rel_in_skills"
+done < <(find "$KIT_OWNED/.agents/skills" -type f -print0 | sort -z)
+
+# 2. Install kit-owned scripts (ratchet.sh, pr-lint.py) into scope dir
+while IFS= read -r -d '' src; do
+  rel_in_scripts="${src#"$KIT_OWNED/scripts"/}"
+  install_kit_file "$src" "${SCOPE_PREFIX}scripts/$rel_in_scripts"
+done < <(find "$KIT_OWNED/scripts" -type f -print0 | sort -z)
+
+# 3. Install kit-owned CI workflows (path-filtered in --subdir mode)
+if [[ -n "$SUBDIR" ]]; then
+  CHECK_WF_REL=".github/workflows/check-${SLUG}.yml"
+  CHECK_WF_CONTENT="$(cat <<EOF
+# managed by eng-playbook, edit upstream
+name: Check (${SLUG})
+
+on:
+  pull_request:
+    paths:
+      - '${SUBDIR}/**'
+      - '.github/workflows/check-${SLUG}.yml'
+  push:
+    branches: [main, master]
+    paths:
+      - '${SUBDIR}/**'
+      - '.github/workflows/check-${SLUG}.yml'
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run ${SLUG} check (local/CI parity)
+        run: ./${SUBDIR}/scripts/check
+EOF
+)"
+  write_generated_kit_file "$CHECK_WF_REL" "$CHECK_WF_CONTENT"$'\n'
+
+  if [[ "$SKIP_PR_LINT" -eq 0 ]]; then
+    PR_WF_REL=".github/workflows/pr-lint-${SLUG}.yml"
+    PR_WF_CONTENT="$(cat <<EOF
+# managed by eng-playbook, edit upstream
+name: PR Briefing Lint (${SLUG})
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+    paths:
+      - '${SUBDIR}/**'
+
+jobs:
+  pr-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate required PR briefing sections
+        env:
+          PR_BODY: \${{ github.event.pull_request.body }}
+          PR_LINT_SECTIONS: "${PR_SECTIONS}"
+        run: python3 ./${SUBDIR}/scripts/pr-lint.py
+EOF
+)"
+    write_generated_kit_file "$PR_WF_REL" "$PR_WF_CONTENT"$'\n'
+  fi
+else
+  install_kit_file "$KIT_OWNED/.github/workflows/check.yml" ".github/workflows/check.yml"
+  if [[ "$SKIP_PR_LINT" -eq 0 ]]; then
+    PR_WF_CONTENT="$(cat <<EOF
+# managed by eng-playbook, edit upstream
+name: PR Briefing Lint
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+jobs:
+  pr-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate required PR briefing sections
+        env:
+          PR_BODY: \${{ github.event.pull_request.body }}
+          PR_LINT_SECTIONS: "${PR_SECTIONS}"
+        run: python3 ./scripts/pr-lint.py
+EOF
+)"
+    write_generated_kit_file ".github/workflows/pr-lint.yml" "$PR_WF_CONTENT"$'\n'
+  fi
+fi
+
+# 4. Prune stale kit-owned files from previous manifest (never touches repo-owned files)
+MANIFEST_FILE="$SCOPE_DIR/.eng-playbook-manifest"
 if [[ -f "$MANIFEST_FILE" ]]; then
   while IFS= read -r old_rel; do
     [[ -n "$old_rel" ]] || continue
@@ -107,36 +298,28 @@ if [[ -f "$MANIFEST_FILE" ]]; then
   done < "$MANIFEST_FILE"
 fi
 
-# 2. Copy repo-owned files (only if missing; never overwrite)
-while IFS= read -r -d '' src; do
-  rel="${src#"$REPO_OWNED"/}"
-  # AGENTS.md is handled separately via marker-block merge below
-  if [[ "$rel" == "AGENTS.md" ]]; then
-    continue
-  fi
-  dest="$TARGET_DIR/$rel"
-  mkdir -p "$(dirname "$dest")"
-  if [[ -e "$dest" ]]; then
-    SKIPPED+=("$rel (repo-owned, kept)")
-    if [[ "$rel" == "CLAUDE.md" ]] && ! grep -q "@AGENTS.md" "$dest" 2>/dev/null; then
-      WARNINGS+=("Existing CLAUDE.md does not import @AGENTS.md. Consider adding '@AGENTS.md' at the top.")
-    fi
-  else
-    cp -p "$src" "$dest"
-    CREATED+=("$rel")
-  fi
-done < <(find "$REPO_OWNED" -type f -print0 | sort -z)
+# 5. Install repo-owned files (only if missing; never overwrite)
+install_repo_file "$REPO_OWNED/CLAUDE.md" "${SCOPE_PREFIX}CLAUDE.md"
+install_repo_file "$REPO_OWNED/scripts/check" "${SCOPE_PREFIX}scripts/check"
+install_repo_file "$REPO_OWNED/ratchet.baseline" "${SCOPE_PREFIX}ratchet.baseline"
 
-# 3. Merge or create AGENTS.md using marker block
-AGENTS_DEST="$TARGET_DIR/AGENTS.md"
+if [[ -z "$SUBDIR" ]]; then
+  install_repo_file "$REPO_OWNED/.github/pull_request_template.md" ".github/pull_request_template.md"
+  install_repo_file "$REPO_OWNED/.github/CODEOWNERS" ".github/CODEOWNERS"
+fi
+
+# 6. Merge or create scoped AGENTS.md using marker block
+AGENTS_DEST="$SCOPE_DIR/AGENTS.md"
 AGENTS_TEMPLATE="$REPO_OWNED/AGENTS.md"
 
-python3 - "$AGENTS_TEMPLATE" "$AGENTS_DEST" "$VERSION" <<'PY'
+python3 - "$AGENTS_TEMPLATE" "$AGENTS_DEST" "$VERSION" "$AGENTS_SKILLS_REF" "$SUBDIR" <<'PY'
 import pathlib, re, sys
 
 tpl_path = pathlib.Path(sys.argv[1])
 dest_path = pathlib.Path(sys.argv[2])
 version = sys.argv[3]
+skills_ref = sys.argv[4]
+subdir = sys.argv[5]
 
 tpl = tpl_path.read_text()
 block_re = re.compile(r"<!-- eng-playbook:start[^>]*-->.*?<!-- eng-playbook:end -->", re.S)
@@ -144,50 +327,49 @@ m = block_re.search(tpl)
 if not m:
     raise SystemExit("Template AGENTS.md missing eng-playbook marker block")
 
+managed_block = m.group(0)
 managed_block = re.sub(
     r"<!-- eng-playbook:start[^>]*-->",
     f"<!-- eng-playbook:start v{version} -->",
-    m.group(0),
+    managed_block,
     count=1,
 )
+if skills_ref != ".agents/skills":
+    managed_block = managed_block.replace(".agents/skills/", f"{skills_ref}/")
+if subdir:
+    managed_block = managed_block.replace(
+        "eng-playbook/scripts/init-repo.sh --update",
+        f"eng-playbook/scripts/init-repo.sh --update --subdir {subdir}",
+    )
 
 if not dest_path.exists():
     out = block_re.sub(lambda _: managed_block, tpl, count=1)
     dest_path.write_text(out)
-    print("AGENTS_STATUS=created")
 else:
     existing = dest_path.read_text()
     if block_re.search(existing):
         updated = block_re.sub(lambda _: managed_block, existing, count=1)
         if updated != existing:
             dest_path.write_text(updated)
-            print("AGENTS_STATUS=updated")
-        else:
-            print("AGENTS_STATUS=unchanged")
     else:
-        sep = "\n\n" if existing.endswith("\n") else "\n\n"
-        dest_path.write_text(existing.rstrip("\n") + sep + managed_block + "\n")
-        print("AGENTS_STATUS=merged")
+        dest_path.write_text(existing.rstrip("\n") + "\n\n" + managed_block + "\n")
 PY
 
-# Capture AGENTS.md status cleanly
-AGENTS_STATUS="$(python3 - "$AGENTS_TEMPLATE" "$AGENTS_DEST" "$VERSION" <<'PY'
-import pathlib, re, sys
-dest = pathlib.Path(sys.argv[2]).read_text()
-print("present" if "<!-- eng-playbook:start" in dest else "missing")
-PY
-)"
-if [[ "$AGENTS_STATUS" != "present" ]]; then
-  echo "Error: failed to write managed block in AGENTS.md" >&2
+if ! grep -q "<!-- eng-playbook:start" "$AGENTS_DEST"; then
+  echo "Error: failed to write managed block in $AGENTS_DEST" >&2
   exit 1
 fi
 
-# 4. Record installed version and kit-owned manifest
-printf '%s\n' "$VERSION" > "$TARGET_DIR/.eng-playbook-version"
+# 7. Record installed version and kit-owned manifest
+printf '%s\n' "$VERSION" > "$SCOPE_DIR/.eng-playbook-version"
 printf '%s\n' "${NEW_MANIFEST[@]}" > "$MANIFEST_FILE"
 
 echo ""
-echo "eng-playbook $MODE complete (v$VERSION) -> $TARGET_DIR"
+if [[ -n "$SUBDIR" ]]; then
+  echo "eng-playbook $MODE complete (v$VERSION) -> $TARGET_DIR (scoped to $SUBDIR)"
+else
+  echo "eng-playbook $MODE complete (v$VERSION) -> $TARGET_DIR"
+fi
 echo "  Created: ${#CREATED[@]} file(s)"
 for f in "${CREATED[@]:-}"; do [[ -n "$f" ]] && echo "    + $f"; done
 echo "  Updated: ${#UPDATED[@]} file(s)"
@@ -201,7 +383,15 @@ if [[ ${#WARNINGS[@]} -gt 0 ]]; then
   for w in "${WARNINGS[@]}"; do echo "    ! $w"; done
 fi
 echo ""
-echo "Next steps in $TARGET_DIR:"
-echo "  1. Fill in ./scripts/check with your repo's lint, typecheck, test, and build commands."
-echo "  2. Update .github/CODEOWNERS with your team handles."
-echo "  3. Fill in the Commands & Folder Map in AGENTS.md, then run ./scripts/check."
+echo "Next steps:"
+echo "  1. Fill in ${SCOPE_PREFIX}scripts/check with your lint, typecheck, test, and build commands."
+echo "  2. Fill in the Commands & Folder Map in ${SCOPE_PREFIX}AGENTS.md, then run ./${SCOPE_PREFIX}scripts/check."
+if [[ -n "$SUBDIR" ]]; then
+  echo "  3. Add these app-scoped lines to your repo's .github/CODEOWNERS (root files were left untouched):"
+  echo "       /${SUBDIR}/ratchet.baseline          @org/team"
+  echo "       /${SUBDIR}/scripts/check             @org/team"
+  echo "       /${SUBDIR}/AGENTS.md                 @org/team"
+  echo "       /.github/workflows/check-${SLUG}.yml @org/team"
+else
+  echo "  3. Replace @org/eng-leads in .github/CODEOWNERS with your team handles."
+fi
