@@ -1,23 +1,24 @@
 # Repository Guide
 
+<1-line summary of what this repo/app does and its primary language/stack>
+
 ## Commands
 
-- Full check (local/CI parity): `./scripts/check`
-- Dev server / run locally: `<fill in command>`
-
-## Folder Map
-
-- `<src/core/>`: pure domain logic and types
-- `<src/app/>`: entry points, routes, and framework adapters
+- Full check: `./scripts/check`
+- Dev / run locally: `<fill in non-obvious dev command, or remove if obvious>`
 
 ## Rule Table (Repo-Owned)
 
-Keep this table short. Move repeated prose rules into architecture, types, lints, or `ratchet.baseline`, then record what enforces each rule here.
+Keep this table short. Move repeated prose rules into architecture, types, lints, or `ratchet.baseline`, then record what enforces each rule here. Delete a row once architecture or types make the mistake impossible.
 
 | Rule | Enforced by |
 | :--- | :--- |
 | No increase in legacy anti-patterns | `./scripts/ratchet.sh` + `ratchet.baseline` |
 | Local and CI run the same check | `./scripts/check` |
+
+## Non-Obvious Gotchas
+
+<!-- Optional: 2 to 4 genuine constraints or traps that ls and package.json cannot show (delete this section if none). -->
 
 <!-- eng-playbook:start -->
 ## Workflow (Managed Block)

@@ -34,8 +34,8 @@ Optional flags: `--with-ci` (creates repo-owned `check.yml` / `check-<app>.yml`)
 
 If running Option B manually, finish in your target repo by:
 1. Filling in `./scripts/check` with your lint, typecheck, test, and build commands.
-2. Replacing `@org/eng-leads` in `.github/CODEOWNERS` with your real team handles.
-3. Filling in the Commands & Folder Map at the top of `AGENTS.md`.
+2. Replacing `@org/eng-leads` in `.github/CODEOWNERS` with your real team handles (or remove if skipping for now).
+3. Filling in the 1-line summary and Commands in `AGENTS.md`.
 4. Running `./scripts/check` locally and opening your first PR.
 
 ---

@@ -439,8 +439,8 @@ fi
 echo ""
 echo "Next steps:"
 echo "  1. Fill in ${SCOPE_PREFIX}scripts/check with your lint, typecheck, test, and build commands."
-echo "  2. Fill in the Commands & Folder Map in ${SCOPE_PREFIX}AGENTS.md, then run ./${SCOPE_PREFIX}scripts/check."
-echo "  3. CI (opt-in): either call ./${SCOPE_PREFIX}scripts/check from your existing CI workflow,"
+echo "  2. Fill in the 1-line summary and Commands in ${SCOPE_PREFIX}AGENTS.md, then run ./${SCOPE_PREFIX}scripts/check."
+echo "  3. CI (opt-in): keep local-only for now, call ./${SCOPE_PREFIX}scripts/check from your existing CI,"
 echo "     or rerun with --with-ci / --with-pr-lint if you want dedicated GitHub Actions workflows."
 if [[ -n "$SUBDIR" ]]; then
   echo "  4. Add these app-scoped lines to your repo's .github/CODEOWNERS (root files were left untouched):"
