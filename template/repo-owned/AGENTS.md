@@ -17,7 +17,7 @@ Keep this table short. Move repeated prose rules into architecture, types, lints
 | Rule | Enforced by |
 | :--- | :--- |
 | No increase in legacy anti-patterns | `./scripts/ratchet.sh` + `ratchet.baseline` |
-| PR descriptions include real `Why` and `Verification` | `.github/workflows/pr-lint.yml` |
+| Local and CI run the same check | `./scripts/check` |
 
 <!-- eng-playbook:start -->
 ## Workflow (Managed Block)

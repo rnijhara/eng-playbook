@@ -20,25 +20,28 @@ Check:
 
 Ask the human **only** what the repo cannot answer (at most 2 to 3 quick questions):
 - What GitHub team or maintainer handle should own gate files in `CODEOWNERS`?
+- Do you want to opt into dedicated GitHub Actions workflows (`--with-ci` / `--with-pr-lint`), or call `./scripts/check` from your existing CI pipeline (recommended when CI already exists to avoid extra runner costs)?
 - If the repo already has `.claude/skills/`, should kit skills live inside `<subdir>/.agents/skills` (isolated pilot) or root `.claude/skills` (shared across the repo)?
 - For greenfield repos with no code yet: what stack/language and primary surface (web UI, API, CLI, infra)?
 
 ## Step 2: Install kit files deterministically
 
-Run `init-repo.sh` from `eng-playbook` with the matching flags (never copy or hand-write kit-owned files):
+Run `init-repo.sh` from `eng-playbook` with the matching flags (never copy or hand-write kit-owned files). GitHub Actions workflows are **not** installed by default:
 
 ```bash
-# Single-app repo:
+# Single-app repo (zero new GitHub Actions added by default):
 /path/to/eng-playbook/scripts/init-repo.sh .
 
-# Single app inside a monorepo (zero blast radius on other apps):
+# Single app inside a monorepo (zero blast radius on other apps, zero new Actions by default):
 /path/to/eng-playbook/scripts/init-repo.sh \
   --subdir apps/<app-name> \
-  --pr-sections "<RationaleHeading>,<EvidenceHeading>" \
   .
 ```
 
-*(Pass `--skills-dir .claude/skills` if the team wants shared skills in an existing `.claude/skills/` directory, or `--no-pr-lint` if the repo already runs its own PR-body lint.)*
+Opt-in flags (use only if the human approved runner cost / dedicated workflows):
+- `--with-ci` (creates repo-owned `check.yml` or path-filtered `check-<app>.yml`)
+- `--with-pr-lint --pr-sections "<RationaleHeading>,<EvidenceHeading>"` (creates kit-owned `pr-lint.yml` or path-filtered `pr-lint-<app>.yml`)
+- `--skills-dir .claude/skills` (if sharing an existing `.claude/skills/` directory)
 
 ## Step 3A: Brownfield repo (existing code & history)
 

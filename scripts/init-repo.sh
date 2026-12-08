@@ -11,7 +11,8 @@ MODE="init"
 SUBDIR=""
 SKILLS_DIR_OPT=""
 PR_SECTIONS="Why,Verification"
-SKIP_PR_LINT=0
+WITH_CI=0
+WITH_PR_LINT=0
 TARGET_DIR=""
 
 usage() {
@@ -19,17 +20,22 @@ usage() {
 Usage:
   init-repo.sh [options] <target-repo-dir>
 
+GitHub Actions workflows are NOT installed by default (opt in with --with-ci / --with-pr-lint).
+
 Options:
   --update                 Update kit-owned files and refresh the managed AGENTS.md block.
                            Never overwrites repo-owned files or generated verify-* skills.
   --subdir <relpath>       Monorepo app-scoped install (e.g., --subdir apps/web-app).
                            Installs AGENTS.md, scripts/check, ratchet, and skills inside <relpath>,
-                           adds path-filtered CI workflows, and leaves root repo files untouched.
+                           and leaves root repo files untouched.
   --skills-dir <relpath>   Override where kit skills are installed relative to repo root
                            (default: .agents/skills, or <subdir>/.agents/skills with --subdir).
-  --pr-sections <csv>      Required PR body H2 headings for pr-lint (default: "Why,Verification").
-                           Example for existing org templates: --pr-sections "What Changed,Test Evidence"
-  --no-pr-lint             Skip installing the PR briefing lint workflow.
+  --with-ci                Opt in to creating a repo-owned GitHub Actions check workflow
+                           (.github/workflows/check.yml or check-<slug>.yml). Never overwritten on --update.
+  --with-pr-lint           Opt in to installing the kit-owned PR briefing lint workflow
+                           (.github/workflows/pr-lint.yml or pr-lint-<slug>.yml).
+  --pr-sections <csv>      Required PR body H2 headings for --with-pr-lint (default: "Why,Verification").
+                           Example: --pr-sections "What Changed,Test Evidence"
   -h, --help               Show this help.
 EOF
 }
@@ -48,13 +54,17 @@ while [[ $# -gt 0 ]]; do
       SKILLS_DIR_OPT="${2:-}"
       shift 2
       ;;
+    --with-ci)
+      WITH_CI=1
+      shift
+      ;;
+    --with-pr-lint)
+      WITH_PR_LINT=1
+      shift
+      ;;
     --pr-sections)
       PR_SECTIONS="${2:-}"
       shift 2
-      ;;
-    --no-pr-lint)
-      SKIP_PR_LINT=1
-      shift
       ;;
     -h|--help)
       usage
@@ -168,6 +178,19 @@ write_generated_kit_file() {
   fi
 }
 
+write_generated_repo_file() {
+  local rel_from_repo="$1"
+  local content="$2"
+  local dest="$TARGET_DIR/$rel_from_repo"
+  mkdir -p "$(dirname "$dest")"
+  if [[ -e "$dest" ]]; then
+    SKIPPED+=("$rel_from_repo (repo-owned, kept)")
+  else
+    printf '%s' "$content" > "$dest"
+    CREATED+=("$rel_from_repo")
+  fi
+}
+
 install_repo_file() {
   local src="$1"
   local rel_from_repo="$2"
@@ -196,11 +219,23 @@ while IFS= read -r -d '' src; do
   install_kit_file "$src" "${SCOPE_PREFIX}scripts/$rel_in_scripts"
 done < <(find "$KIT_OWNED/scripts" -type f -print0 | sort -z)
 
-# 3. Install kit-owned CI workflows (path-filtered in --subdir mode)
+# 3. Opt-in GitHub Actions workflows (never installed by default)
 if [[ -n "$SUBDIR" ]]; then
-  CHECK_WF_REL=".github/workflows/check-${SLUG}.yml"
-  CHECK_WF_CONTENT="$(cat <<EOF
-# managed by eng-playbook, edit upstream
+  PR_WF_REL=".github/workflows/pr-lint-${SLUG}.yml"
+else
+  PR_WF_REL=".github/workflows/pr-lint.yml"
+fi
+
+# Preserve opted-in pr-lint workflow during --update even if flag wasn't repeated
+MANIFEST_FILE="$SCOPE_DIR/.eng-playbook-manifest"
+if [[ "$MODE" == "update" && "$WITH_PR_LINT" -eq 0 && -f "$MANIFEST_FILE" ]] && grep -Fxq "$PR_WF_REL" "$MANIFEST_FILE"; then
+  WITH_PR_LINT=1
+fi
+
+if [[ "$WITH_CI" -eq 1 ]]; then
+  if [[ -n "$SUBDIR" ]]; then
+    CHECK_WF_REL=".github/workflows/check-${SLUG}.yml"
+    CHECK_WF_CONTENT="$(cat <<EOF
 name: Check (${SLUG})
 
 on:
@@ -219,14 +254,37 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # Add your stack toolchain setup here (e.g. setup-node / npm ci, setup-python).
       - name: Run ${SLUG} check (local/CI parity)
         run: ./${SUBDIR}/scripts/check
 EOF
 )"
-  write_generated_kit_file "$CHECK_WF_REL" "$CHECK_WF_CONTENT"$'\n'
+    write_generated_repo_file "$CHECK_WF_REL" "$CHECK_WF_CONTENT"$'\n'
+  else
+    CHECK_WF_CONTENT="$(cat <<'EOF'
+name: Check
 
-  if [[ "$SKIP_PR_LINT" -eq 0 ]]; then
-    PR_WF_REL=".github/workflows/pr-lint-${SLUG}.yml"
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Add your stack toolchain setup here (e.g. setup-node / npm ci, setup-python).
+      - name: Run repo check (local/CI parity)
+        run: ./scripts/check
+EOF
+)"
+    write_generated_repo_file ".github/workflows/check.yml" "$CHECK_WF_CONTENT"$'\n'
+  fi
+fi
+
+if [[ "$WITH_PR_LINT" -eq 1 ]]; then
+  if [[ -n "$SUBDIR" ]]; then
     PR_WF_CONTENT="$(cat <<EOF
 # managed by eng-playbook, edit upstream
 name: PR Briefing Lint (${SLUG})
@@ -250,10 +308,7 @@ jobs:
 EOF
 )"
     write_generated_kit_file "$PR_WF_REL" "$PR_WF_CONTENT"$'\n'
-  fi
-else
-  install_kit_file "$KIT_OWNED/.github/workflows/check.yml" ".github/workflows/check.yml"
-  if [[ "$SKIP_PR_LINT" -eq 0 ]]; then
+  else
     PR_WF_CONTENT="$(cat <<EOF
 # managed by eng-playbook, edit upstream
 name: PR Briefing Lint
@@ -274,12 +329,11 @@ jobs:
         run: python3 ./scripts/pr-lint.py
 EOF
 )"
-    write_generated_kit_file ".github/workflows/pr-lint.yml" "$PR_WF_CONTENT"$'\n'
+    write_generated_kit_file "$PR_WF_REL" "$PR_WF_CONTENT"$'\n'
   fi
 fi
 
 # 4. Prune stale kit-owned files from previous manifest (never touches repo-owned files)
-MANIFEST_FILE="$SCOPE_DIR/.eng-playbook-manifest"
 if [[ -f "$MANIFEST_FILE" ]]; then
   while IFS= read -r old_rel; do
     [[ -n "$old_rel" ]] || continue
@@ -386,12 +440,13 @@ echo ""
 echo "Next steps:"
 echo "  1. Fill in ${SCOPE_PREFIX}scripts/check with your lint, typecheck, test, and build commands."
 echo "  2. Fill in the Commands & Folder Map in ${SCOPE_PREFIX}AGENTS.md, then run ./${SCOPE_PREFIX}scripts/check."
+echo "  3. CI (opt-in): either call ./${SCOPE_PREFIX}scripts/check from your existing CI workflow,"
+echo "     or rerun with --with-ci / --with-pr-lint if you want dedicated GitHub Actions workflows."
 if [[ -n "$SUBDIR" ]]; then
-  echo "  3. Add these app-scoped lines to your repo's .github/CODEOWNERS (root files were left untouched):"
+  echo "  4. Add these app-scoped lines to your repo's .github/CODEOWNERS (root files were left untouched):"
   echo "       /${SUBDIR}/ratchet.baseline          @org/team"
   echo "       /${SUBDIR}/scripts/check             @org/team"
   echo "       /${SUBDIR}/AGENTS.md                 @org/team"
-  echo "       /.github/workflows/check-${SLUG}.yml @org/team"
 else
-  echo "  3. Replace @org/eng-leads in .github/CODEOWNERS with your team handles."
+  echo "  4. Replace @org/eng-leads in .github/CODEOWNERS with your team handles."
 fi

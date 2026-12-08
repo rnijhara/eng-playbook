@@ -45,7 +45,7 @@ def run(cmd, cwd, expect_ok=True, input_text=None):
 with tempfile.TemporaryDirectory() as tmp:
     tmp_path = pathlib.Path(tmp)
 
-    # 2. Greenfield init
+    # 2. Greenfield init (zero GitHub Actions by default)
     green = tmp_path / "green"
     green.mkdir()
     run(["git", "init", "-q"], green)
@@ -54,7 +54,18 @@ with tempfile.TemporaryDirectory() as tmp:
     assert (green / "CLAUDE.md").read_text().strip() == "@AGENTS.md"
     assert (green / ".agents/skills/work/SKILL.md").exists()
     assert (green / ".agents/skills/work/playbooks/bug-fix.md").exists()
+    assert not (green / ".github/workflows").exists(), "Default init must not create GitHub Actions workflows"
     run(["./scripts/check"], green)
+
+    # 2b. Opt-in --with-ci (repo-owned, never overwritten on --update) & --with-pr-lint
+    run([str(kit / "scripts/init-repo.sh"), "--with-ci", "--with-pr-lint", str(green)], green)
+    assert (green / ".github/workflows/check.yml").exists()
+    assert (green / ".github/workflows/pr-lint.yml").exists()
+    custom_check_yml = (green / ".github/workflows/check.yml").read_text() + "      # custom setup-node step\n"
+    (green / ".github/workflows/check.yml").write_text(custom_check_yml)
+    run([str(kit / "scripts/init-repo.sh"), "--update", str(green)], green)
+    assert "# custom setup-node step" in (green / ".github/workflows/check.yml").read_text()
+    assert (green / ".github/workflows/pr-lint.yml").exists()
 
     # 3. Brownfield merge + --update ownership isolation + stale kit file pruning
     brown = tmp_path / "brown"
@@ -118,7 +129,7 @@ with tempfile.TemporaryDirectory() as tmp:
         input_text="## What Changed\nShow each guest transfer flight.\n\n## Test Evidence\ntests pass\n",
     )
 
-    # 6. Monorepo --subdir test (zero blast radius on root & sibling apps)
+    # 6. Monorepo --subdir test (zero blast radius on root & sibling apps; zero Actions by default)
     mono = tmp_path / "monorepo"
     (mono / "apps/web-app/src").mkdir(parents=True)
     (mono / "apps/other-app/src").mkdir(parents=True)
@@ -131,23 +142,27 @@ with tempfile.TemporaryDirectory() as tmp:
     (mono / "apps/web-app/src/view.ts").write_text("const a: any = 1;\n")
     (mono / "apps/other-app/src/legacy.ts").write_text("const b: any = 1;\nconst c: any = 2;\nconst d: any = 3;\n")
 
+    run([str(kit / "scripts/init-repo.sh"), "--subdir", "apps/web-app", str(mono)], mono)
+    # Root files must be completely untouched, and zero workflows created by default
+    assert (mono / "AGENTS.md").read_text() == root_agents
+    assert (mono / ".github/pull_request_template.md").read_text() == root_pr_tpl
+    assert not (mono / ".github/CODEOWNERS").exists()
+    assert not (mono / ".github/workflows").exists()
+    # App-scoped files must exist
+    assert (mono / "apps/web-app/AGENTS.md").exists()
+    assert (mono / "apps/web-app/.agents/skills/work/SKILL.md").exists()
+    # Opt in to path-filtered workflows
     run(
         [
             str(kit / "scripts/init-repo.sh"),
             "--subdir", "apps/web-app",
+            "--with-ci",
+            "--with-pr-lint",
             "--pr-sections", "What Changed,Test Evidence",
             str(mono),
         ],
         mono,
     )
-    # Root files must be completely untouched
-    assert (mono / "AGENTS.md").read_text() == root_agents
-    assert (mono / ".github/pull_request_template.md").read_text() == root_pr_tpl
-    assert not (mono / ".github/CODEOWNERS").exists()
-    assert not (mono / ".github/workflows/check.yml").exists()
-    # App-scoped files and path-filtered workflows must exist
-    assert (mono / "apps/web-app/AGENTS.md").exists()
-    assert (mono / "apps/web-app/.agents/skills/work/SKILL.md").exists()
     check_wf = (mono / ".github/workflows/check-web-app.yml").read_text()
     assert "'apps/web-app/**'" in check_wf and "./apps/web-app/scripts/check" in check_wf
     pr_wf = (mono / ".github/workflows/pr-lint-web-app.yml").read_text()
@@ -155,7 +170,8 @@ with tempfile.TemporaryDirectory() as tmp:
     # Ratchet inside apps/web-app must count ONLY web-app (1), ignoring other-app (3), even when invoked from repo root
     (mono / "apps/web-app/ratchet.baseline").write_text("no_any|1|src/*.ts|\\bany\\b|Use explicit type\n")
     run(["./apps/web-app/scripts/check"], mono)
-    # --update in --subdir mode preserves repo-owned files and refreshes kit files
+    # --update in --subdir mode preserves repo-owned files (including check-web-app.yml) and refreshes kit files
+    (mono / ".github/workflows/check-web-app.yml").write_text(check_wf + "      # custom npm 11 pin\n")
     (mono / "apps/web-app/.agents/skills/work/SKILL.md").write_text("tampered\n")
     run(
         [
@@ -169,6 +185,7 @@ with tempfile.TemporaryDirectory() as tmp:
     )
     assert "# Work" in (mono / "apps/web-app/.agents/skills/work/SKILL.md").read_text()
     assert "no_any|1|" in (mono / "apps/web-app/ratchet.baseline").read_text()
+    assert "# custom npm 11 pin" in (mono / ".github/workflows/check-web-app.yml").read_text()
 
 print("eng-playbook self-test: ALL PASSED")
 PY

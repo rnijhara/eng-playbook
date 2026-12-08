@@ -15,21 +15,22 @@ It runs `init-repo.sh` deterministically, then inspects your stack/history (or s
 
 **Option B (Manual CLI):**
 ```bash
-# Single-app repo (safe on brownfield repos; merges into existing AGENTS.md)
+# Single-app repo (safe on brownfield repos; zero GitHub Actions added by default)
 ./scripts/init-repo.sh /path/to/your-repo
 
-# Single app inside a monorepo (isolated pilot; path-filtered CI; zero impact on other apps)
-./scripts/init-repo.sh \
-  --subdir apps/web-app \
-  --pr-sections "What Changed,Test Evidence" \
-  /path/to/monorepo
+# Single app inside a monorepo (isolated pilot; zero impact on other apps)
+./scripts/init-repo.sh --subdir apps/web-app /path/to/monorepo
+
+# Opt in to GitHub Actions workflows only when desired (avoid extra runner minutes if you already have CI)
+./scripts/init-repo.sh --with-ci --with-pr-lint /path/to/your-repo
+./scripts/init-repo.sh --subdir apps/web-app --with-ci --with-pr-lint --pr-sections "What Changed,Test Evidence" /path/to/monorepo
 
 # Pull kit updates later without touching repo-owned files
 ./scripts/init-repo.sh --update /path/to/your-repo
 ./scripts/init-repo.sh --update --subdir apps/web-app /path/to/monorepo
 ```
 
-Optional flags: `--skills-dir <relpath>` (e.g., `.claude/skills` if the repo already standardizes on it) and `--no-pr-lint` (skip PR body lint workflow).
+Optional flags: `--with-ci` (creates repo-owned `check.yml` / `check-<app>.yml`), `--with-pr-lint` (creates kit-owned `pr-lint.yml` / `pr-lint-<app>.yml`), `--pr-sections "<A>,<B>"`, and `--skills-dir <relpath>`.
 
 If running Option B manually, finish in your target repo by:
 1. Filling in `./scripts/check` with your lint, typecheck, test, and build commands.
@@ -74,8 +75,8 @@ Use this bar when filling in `## Verification` on every PR:
 
 | Ownership | Files | Behavior on `--update` |
 | :--- | :--- | :--- |
-| **Kit-owned** | `.agents/skills/work/` (with `playbooks/`), `.agents/skills/{correct,create-*,maintain-*}`, `scripts/ratchet.sh`, `scripts/pr-lint.py`, `.github/workflows/{check,pr-lint}.yml`, marked block in `AGENTS.md` | Safely updated and stale kit files pruned; tracked via `.eng-playbook-version` and `.eng-playbook-manifest` |
-| **Repo-owned** | `AGENTS.md` body & Rule Table, `CLAUDE.md`, `scripts/check`, `ratchet.baseline`, `.github/pull_request_template.md`, `.github/CODEOWNERS`, generated `.agents/skills/verify-*/` | Created once on init; **never overwritten** |
+| **Kit-owned** | `.agents/skills/work/` (with `playbooks/`), `.agents/skills/{correct,create-*,maintain-*}`, `scripts/ratchet.sh`, `scripts/pr-lint.py`, opted-in `pr-lint*.yml`, marked block in `AGENTS.md` | Safely updated and stale kit files pruned; tracked via `.eng-playbook-version` and `.eng-playbook-manifest` |
+| **Repo-owned** | `AGENTS.md` body & Rule Table, `CLAUDE.md`, `scripts/check`, `ratchet.baseline`, opted-in `check*.yml`, `.github/pull_request_template.md`, `.github/CODEOWNERS`, generated `.agents/skills/verify-*/` | Created once on init; **never overwritten** |
 
 ---
 
