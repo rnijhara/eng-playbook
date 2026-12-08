@@ -8,6 +8,7 @@ Get the data shape and boundaries right before writing logic, and verify both th
 
 1. **Trace the affected subsystem:** Read existing callers, core types, and boundaries before proposing edits.
 2. **Design the shape and boundaries first:**
+   - **Consumer first (internal UIs & shared APIs):** Design from the caller's side before implementing. For a shared API or package, sketch how a colleague imports and uses it first (clean signatures, actionable errors). For an internal UI, handle real states (loading, empty, error, user feedback) instead of shipping a happy-path-only screen.
    - **Redesign from first principles:** If the new requirement clashes with an old design, ask *"if we built this from scratch with this requirement, what would it look like?"* instead of bolting on extra flags or special cases.
    - **Model the domain:** Encode rules in types or data structures (discriminated unions, state machines, tables) instead of scattered conditionals and synced booleans.
    - **Boundary discipline:** Validate external inputs once at system boundaries; trust internal types inside. Keep business logic pure and framework shells thin.

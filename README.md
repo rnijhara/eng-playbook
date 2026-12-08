@@ -6,8 +6,14 @@ A lightweight, tool-agnostic SDLC starter kit for engineering teams. Works ident
 
 ---
 
-## Add to Any Repo in 10 Minutes
+## Add to Any Repo in 10 Minutes (Greenfield or Brownfield)
 
+**Option A (Recommended, agent-assisted):** Open any agent inside your target repo and say:
+> *"Read `/path/to/eng-playbook/BOOTSTRAP.md` and set up this repo."*
+
+It runs `init-repo.sh` deterministically, then inspects your stack/history (or scaffolds greenfield foundations), wires `./scripts/check`, fills in `AGENTS.md` and `CODEOWNERS`, and proves `./scripts/check` passes.
+
+**Option B (Manual CLI):**
 ```bash
 # First-time setup (safe on brownfield repos; merges into existing AGENTS.md)
 ./scripts/init-repo.sh /path/to/your-repo
@@ -16,11 +22,11 @@ A lightweight, tool-agnostic SDLC starter kit for engineering teams. Works ident
 ./scripts/init-repo.sh --update /path/to/your-repo
 ```
 
-Then in your target repo:
-1. Fill in `./scripts/check` with your lint, typecheck, test, and build commands.
-2. Replace `@org/eng-leads` in `.github/CODEOWNERS` with your real team handles.
-3. Fill in the Commands & Folder Map at the top of `AGENTS.md`.
-4. Run `./scripts/check` locally and open your first PR.
+If running Option B manually, finish in your target repo by:
+1. Filling in `./scripts/check` with your lint, typecheck, test, and build commands.
+2. Replacing `@org/eng-leads` in `.github/CODEOWNERS` with your real team handles.
+3. Filling in the Commands & Folder Map at the top of `AGENTS.md`.
+4. Running `./scripts/check` locally and opening your first PR.
 
 ---
 
