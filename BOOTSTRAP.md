@@ -63,6 +63,7 @@ Run `init-repo.sh` from `eng-playbook` with the matching flags (never copy or ha
 2. Confirm no `<fill in>` or `TODO` stubs remain in `AGENTS.md`, `scripts/check`, or `CODEOWNERS`.
 3. **Run `./<scope>scripts/check`** locally and confirm it exits `0`. Fix any wiring error before handing off.
 4. Confirm `.eng-playbook-version` and `.eng-playbook-manifest` exist in `<scope>` and no temporary setup files were left behind.
+5. **Commit messages (opt-in only):** Agents already default to Conventional Commits (`type(scope): subject`) unless `.commitlintrc*` specifies another format. Only add commit-message enforcement (`commitlint` / `commit-msg` hook) if the repo explicitly opts in (for automated changelogs, semantic releases, or org ticket tracking).
 
 ## Step 5: Optional live verification offer
 
