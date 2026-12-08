@@ -2,7 +2,7 @@
 
 A lightweight, tool-agnostic SDLC starter kit for engineering teams. Works identically across Claude Code, Codex, Antigravity, Cursor, and hand-written code with zero plugin installs.
 
-**Core principle:** Commit deterministic enforcement first (CI parity, ratchets, PR checks, `CODEOWNERS`), keep prose short, and prove changes on the real artifact.
+**Core principle:** Commit deterministic enforcement first (CI parity, ratchets, PR checks, `CODEOWNERS`), route daily work through one central skill (`work`), and prove changes on the real artifact.
 
 ---
 
@@ -24,15 +24,19 @@ Then in your target repo:
 
 ---
 
-## The 6-Stage SDLC
+## How Engineers Use It Day to Day
 
-| Stage | How it works | Artifact / Skill |
+Engineers only need to remember **one** skill: **`/work`** (and even if they forget, `AGENTS.md` automatically points every agent to `.agents/skills/work/SKILL.md` for non-trivial work).
+
+`work` holds the team's core engineering principles and automatically routes work to the right playbook under `.agents/skills/work/playbooks/`:
+
+| Stage | How it works | Skill / Playbook |
 | :--- | :--- | :--- |
 | **1. Intake** | Tickets state the **goal + pass/fail done check** in plain words (use a `decision` issue label for cross-PR architectural choices). | GitHub Issues / Linear |
-| **2. Understand** | Read-only trace of runtime behavior and git/PR history before touching unfamiliar code. | `.agents/skills/investigation/SKILL.md` |
-| **3. Build** | Enforce repro-first bug fixes, data-shape-first features, and contract-pinned refactors. | `bug-fix`, `feature`, `refactoring` |
+| **2. Understand** | Read-only trace of runtime behavior and git/PR history before touching unfamiliar code. | `work` -> `playbooks/investigation.md` |
+| **3. Build** | Enforces repro-first bug fixes, data-shape-first features, and contract-pinned refactors. | `work` -> `bug-fix.md`, `feature.md`, `refactoring.md` |
 | **4. Verify** | Single local/CI command (`./scripts/check`) + live app verification (`verify-<app>`) + opt-in formal verification (`verify-<property>`) for the scariest ~5%. | `scripts/check`, `create-verification-skill`, `create-formal-verification-skill` |
-| **5. Review & Ship** | Small green commits, comment/slop cleanup, blast-radius check on high-risk seams, <40-line PR briefing enforced by CI, human approval on gate files. | `opening-a-pr`, `pr-lint.yml`, `CODEOWNERS` |
+| **5. Review & Ship** | Small green commits, comment/slop cleanup, blast-radius check on high-risk seams, <40-line PR briefing enforced by CI, human approval on gate files. | `work` -> `opening-a-pr.md`, `pr-lint.yml`, `CODEOWNERS` |
 | **6. Compound (Rule of Two)** | Any mistake or review comment seen **twice** becomes a permanent guardrail (architecture -> types/lint/ratchet -> behavioral test -> Rule Table). | `correct`, `scripts/ratchet.sh`, `maintain-*-verification-skill` |
 
 ---
@@ -55,7 +59,7 @@ Use this bar when filling in `## Verification` on every PR:
 
 | Ownership | Files | Behavior on `--update` |
 | :--- | :--- | :--- |
-| **Kit-owned** | `.agents/skills/{correct,investigation,bug-fix,feature,refactoring,opening-a-pr,create-*,maintain-*}`, `scripts/ratchet.sh`, `scripts/pr-lint.py`, `.github/workflows/{check,pr-lint}.yml`, marked block in `AGENTS.md` | Safely overwritten; version tracked in `.eng-playbook-version` |
+| **Kit-owned** | `.agents/skills/work/` (with `playbooks/`), `.agents/skills/{correct,create-*,maintain-*}`, `scripts/ratchet.sh`, `scripts/pr-lint.py`, `.github/workflows/{check,pr-lint}.yml`, marked block in `AGENTS.md` | Safely updated and stale kit files pruned; tracked via `.eng-playbook-version` and `.eng-playbook-manifest` |
 | **Repo-owned** | `AGENTS.md` body & Rule Table, `CLAUDE.md`, `scripts/check`, `ratchet.baseline`, `.github/pull_request_template.md`, `.github/CODEOWNERS`, generated `.agents/skills/verify-*/` | Created once on init; **never overwritten** |
 
 ---
@@ -64,12 +68,12 @@ Use this bar when filling in `## Verification` on every PR:
 
 After running `init-repo.sh` on a repo, verify discovery in each AI tool your team uses by asking in a fresh session:
 
-> *"What is this repo's check command, and which skill file do you read before fixing a bug?"*
+> *"What is this repo's check command, and which playbook inside `work` do you follow for a bug fix?"*
 
-Expected answer: `./scripts/check` and `.agents/skills/bug-fix/SKILL.md`.
+Expected answer: `./scripts/check` and `.agents/skills/work/playbooks/bug-fix.md`.
 - **Claude Code:** Reads `CLAUDE.md` (`@AGENTS.md` import, safe on macOS, Linux, and Windows).
 - **Codex:** Reads `AGENTS.md` and auto-discovers `.agents/skills/*/SKILL.md`.
-- **Cursor / Antigravity:** Reads `AGENTS.md` and follows the `.agents/skills/` router table. If a harness requires skills in its own folder, verify with the canary test above before announcing team-wide.
+- **Cursor / Antigravity:** Reads `AGENTS.md` and follows `.agents/skills/work/SKILL.md`.
 
 ---
 

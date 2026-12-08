@@ -62,12 +62,17 @@ TARGET_DIR="$(cd "$TARGET_DIR" && pwd)"
 
 CREATED=()
 UPDATED=()
+REMOVED=()
 SKIPPED=()
 WARNINGS=()
+
+MANIFEST_FILE="$TARGET_DIR/.eng-playbook-manifest"
+NEW_MANIFEST=()
 
 # 1. Copy kit-owned files (always written in both init and --update)
 while IFS= read -r -d '' src; do
   rel="${src#"$KIT_OWNED"/}"
+  NEW_MANIFEST+=("$rel")
   dest="$TARGET_DIR/$rel"
   mkdir -p "$(dirname "$dest")"
   if [[ -f "$dest" ]]; then
@@ -82,6 +87,25 @@ while IFS= read -r -d '' src; do
     CREATED+=("$rel")
   fi
 done < <(find "$KIT_OWNED" -type f -print0 | sort -z)
+
+# 1b. Prune stale kit-owned files removed in newer kit versions (never touches repo-owned files)
+if [[ -f "$MANIFEST_FILE" ]]; then
+  while IFS= read -r old_rel; do
+    [[ -n "$old_rel" ]] || continue
+    still_present=0
+    for cur in "${NEW_MANIFEST[@]}"; do
+      if [[ "$cur" == "$old_rel" ]]; then
+        still_present=1
+        break
+      fi
+    done
+    if [[ "$still_present" -eq 0 && -f "$TARGET_DIR/$old_rel" ]]; then
+      rm -f "$TARGET_DIR/$old_rel"
+      rmdir -p "$(dirname "$TARGET_DIR/$old_rel")" 2>/dev/null || true
+      REMOVED+=("$old_rel")
+    fi
+  done < "$MANIFEST_FILE"
+fi
 
 # 2. Copy repo-owned files (only if missing; never overwrite)
 while IFS= read -r -d '' src; do
@@ -158,8 +182,9 @@ if [[ "$AGENTS_STATUS" != "present" ]]; then
   exit 1
 fi
 
-# 4. Record installed version
+# 4. Record installed version and kit-owned manifest
 printf '%s\n' "$VERSION" > "$TARGET_DIR/.eng-playbook-version"
+printf '%s\n' "${NEW_MANIFEST[@]}" > "$MANIFEST_FILE"
 
 echo ""
 echo "eng-playbook $MODE complete (v$VERSION) -> $TARGET_DIR"
@@ -167,6 +192,8 @@ echo "  Created: ${#CREATED[@]} file(s)"
 for f in "${CREATED[@]:-}"; do [[ -n "$f" ]] && echo "    + $f"; done
 echo "  Updated: ${#UPDATED[@]} file(s)"
 for f in "${UPDATED[@]:-}"; do [[ -n "$f" ]] && echo "    ~ $f"; done
+echo "  Removed: ${#REMOVED[@]} file(s)"
+for f in "${REMOVED[@]:-}"; do [[ -n "$f" ]] && echo "    - $f"; done
 echo "  Skipped: ${#SKIPPED[@]} file(s)"
 for f in "${SKIPPED[@]:-}"; do [[ -n "$f" ]] && echo "    = $f"; done
 if [[ ${#WARNINGS[@]} -gt 0 ]]; then

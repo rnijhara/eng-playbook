@@ -14,16 +14,25 @@ kit = pathlib.Path(sys.argv[1])
 
 # 1. Static checks
 cursor_refs = []
-for p in (kit / "template").rglob("*"):
-    if p.is_file() and ".cursor/" in p.read_text(errors="ignore"):
-        cursor_refs.append(str(p.relative_to(kit)))
+em_dashes = []
+for p in kit.rglob("*"):
+    if p.is_file() and ".git" not in p.parts:
+        txt = p.read_text(errors="ignore")
+        if "\u2014" in txt:
+            em_dashes.append(str(p.relative_to(kit)))
+        if "template" in p.parts and ".cursor/" in txt:
+            cursor_refs.append(str(p.relative_to(kit)))
+assert not em_dashes, f"Found em dashes in: {em_dashes}"
 assert not cursor_refs, f"Found .cursor/ refs in template: {cursor_refs}"
 
 skills = sorted((kit / "template/kit-owned/.agents/skills").glob("*/SKILL.md"))
-assert len(skills) == 10, f"Expected 10 skills, got {len(skills)}"
+assert len(skills) == 6, f"Expected 6 skills, got {len(skills)}: {[s.parent.name for s in skills]}"
 for s in skills:
     txt = s.read_text()
     assert txt.startswith("---\n") and "name:" in txt[:200] and "description:" in txt[:400], f"Bad frontmatter: {s}"
+
+playbooks = sorted((kit / "template/kit-owned/.agents/skills/work/playbooks").glob("*.md"))
+assert len(playbooks) == 5, f"Expected 5 work playbooks, got {len(playbooks)}"
 
 def run(cmd, cwd, expect_ok=True, input_text=None):
     res = subprocess.run(cmd, cwd=cwd, text=True, capture_output=True, input=input_text)
@@ -43,9 +52,11 @@ with tempfile.TemporaryDirectory() as tmp:
     run([str(kit / "scripts/init-repo.sh"), str(green)], green)
     assert (green / ".eng-playbook-version").read_text().strip() == (kit / "VERSION").read_text().strip()
     assert (green / "CLAUDE.md").read_text().strip() == "@AGENTS.md"
+    assert (green / ".agents/skills/work/SKILL.md").exists()
+    assert (green / ".agents/skills/work/playbooks/bug-fix.md").exists()
     run(["./scripts/check"], green)
 
-    # 3. Brownfield merge + --update ownership isolation
+    # 3. Brownfield merge + --update ownership isolation + stale kit file pruning
     brown = tmp_path / "brown"
     brown.mkdir()
     run(["git", "init", "-q"], brown)
@@ -61,8 +72,14 @@ with tempfile.TemporaryDirectory() as tmp:
     (brown / ".agents/skills/verify-demo").mkdir(parents=True)
     (brown / ".agents/skills/verify-demo/SKILL.md").write_text("# repo-owned\n")
     (brown / ".agents/skills/correct/SKILL.md").write_text("tampered\n")
+    # Simulate a stale kit-owned file from an older kit version in the manifest
+    (brown / ".agents/skills/old-skill").mkdir(parents=True)
+    (brown / ".agents/skills/old-skill/SKILL.md").write_text("stale\n")
+    with (brown / ".eng-playbook-manifest").open("a") as mf:
+        mf.write(".agents/skills/old-skill/SKILL.md\n")
     run([str(kit / "scripts/init-repo.sh"), "--update", str(brown)], brown)
     assert (brown / ".agents/skills/verify-demo/SKILL.md").read_text() == "# repo-owned\n"
+    assert not (brown / ".agents/skills/old-skill/SKILL.md").exists()
     assert "# Correct (Rule of Two)" in (brown / ".agents/skills/correct/SKILL.md").read_text()
 
     # 4. Ratchet checks
