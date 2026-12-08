@@ -109,6 +109,14 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "[RATCHET][TIGHTEN]" in run(["./scripts/ratchet.sh"], green, expect_ok=False).stderr
     run(["./scripts/ratchet.sh", "--tighten"], green)
     run(["./scripts/ratchet.sh"], green)
+    # Verify the documented no_inline_comments ratchet regex allows JSDoc/URLs and blocks narrating comments
+    (green / "src/c.ts").write_text("/** Public API doc */\n// https://example.com/spec\nexport const ok = 1;\n")
+    (green / "ratchet.baseline").write_text(
+        "no_inline_comments|0|src/*.ts|^\\s*//(?!\\s*(SPDX-|https?://|ratchet-ignore))|Delete narrating comments\n"
+    )
+    run(["./scripts/ratchet.sh"], green)
+    (green / "src/c.ts").write_text("/** Public API doc */\n// narrating comment\nexport const ok = 1;\n")
+    assert "Delete narrating comments" in run(["./scripts/ratchet.sh"], green, expect_ok=False).stderr
 
     # 5. PR lint checks (default Why/Verification + custom --sections)
     pr_lint = str(green / "scripts/pr-lint.py")

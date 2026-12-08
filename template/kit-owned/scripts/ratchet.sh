@@ -74,13 +74,14 @@ for line_no, raw in enumerate(lines, 1):
         new_lines.append(raw)
         continue
 
-    parts = raw.split("|", 4)
-    if len(parts) != 5:
+    left = raw.split("|", 3)
+    if len(left) != 4 or "|" not in left[3]:
         failures.append(f"{baseline_path}:{line_no}: invalid format (expected 5 pipe-separated fields: rule_id|max_count|glob|regex|hint)")
         new_lines.append(raw)
         continue
 
-    rule_id, max_str, glob_pat, regex_pat, hint = [p.strip() for p in parts]
+    rule_id, max_str, glob_pat = [p.strip() for p in left[:3]]
+    regex_pat, hint = [p.strip() for p in left[3].rsplit("|", 1)]
     try:
         max_count = int(max_str)
     except ValueError:

@@ -37,6 +37,7 @@ Apply these throughout every playbook:
 - **Test behavior, not implementation:** Every test must pass the **Two-Edit Test** (fails if observable behavior breaks; stays green if internals change). Prefer no new unit test over a brittle mock test.
 - **Idempotency & state isolation:** For jobs, webhooks, retries, or migrations, ask *"what if this runs twice or crashes halfway?"* Separate per-actor state before reaching for locks.
 - **Subtract first & build the lever:** Delete dead code and legacy callers in the same wave (no unused shims). Collapse wrappers so a reader can trace *"where does X come from?"* in under 30 seconds. For repetitive edits, do 1 unit by hand then write a small rerunnable script/codemod.
+- **No comment slop:** Do not write narrating, changelog, or workaround comments (fix the root cause or clarify via naming/types instead). Keep only license headers, public API doc comments, external-dep quirks, reference links, and approved `ratchet-ignore` lines.
 - **Encode lessons in structure (Rule of Two):** When corrected on a mistake that has happened before (or sits unenforced in `AGENTS.md`), run `../correct/SKILL.md`.
 
 ## 3. Autonomy & Candor

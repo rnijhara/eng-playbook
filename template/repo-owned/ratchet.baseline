@@ -5,6 +5,7 @@
 # Example:
 #   ts_any|12|*.ts,*.tsx|\bany\b|Use an explicit domain type or unknown at boundaries
 #   bare_form_action|6|apps/web/src/*.tsx|<form\s+action=|Use <ActionForm> from src/ui/ActionForm.tsx
+#   no_inline_comments|0|src/*.ts,src/*.tsx|^\s*//(?!\s*(SPDX-|https?://|ratchet-ignore))|Delete narrating comments; clarify via naming/types, or use /** JSDoc */ only on public APIs
 #
 # Inline exceptions must include reason, expiry date, and human approver:
 #   // ratchet-ignore: ts_any | legacy vendor payload | expires:2027-03-01 | approved-by:@tech-lead
