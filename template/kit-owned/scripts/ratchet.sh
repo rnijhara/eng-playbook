@@ -26,7 +26,8 @@ EOF
   exit 0
 fi
 
-if [[ -f .eng-playbook-js-checks.json || -f scripts/js-checks/run.cjs ]]; then
+if [[ -f .eng-playbook-js-checks.json ]] ||
+   { [[ -f .eng-playbook-manifest ]] && grep -Eq '(^|/)scripts/js-checks/run\.cjs$' .eng-playbook-manifest; }; then
   node scripts/js-checks/run.cjs
 fi
 

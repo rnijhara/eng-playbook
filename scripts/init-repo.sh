@@ -14,6 +14,7 @@ PR_SECTIONS=""
 JS_CHECKS=""
 WITH_CI=0
 WITH_PR_LINT=0
+SKIP_CODEOWNERS=0
 TARGET_DIR=""
 
 usage() {
@@ -25,6 +26,7 @@ GitHub Actions workflows are NOT installed by default (opt in with --with-ci / -
 
 Options:
   --verify                 Check the installed kit against this checkout without changing the target.
+  --skip-codeowners        Leave .github/CODEOWNERS untouched, including when absent.
   --update                 Update kit-owned files and refresh the managed AGENTS.md block.
                            Never overwrites repo-owned files or generated verify-* skills.
   --subdir <relpath>       Monorepo app-scoped install (e.g., --subdir apps/web-app).
@@ -47,6 +49,10 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --skip-codeowners)
+      SKIP_CODEOWNERS=1
+      shift
+      ;;
     --update|--verify)
       if [[ "$MODE" != init ]]; then
         echo "Choose either --update or --verify." >&2
@@ -131,6 +137,9 @@ MANIFEST_FILE="$SCOPE_DIR/.eng-playbook-manifest"
 SECTIONS_FILE="$SCOPE_DIR/.eng-playbook-pr-sections"
 PR_WF_REL=".github/workflows/pr-lint${SLUG:+-$SLUG}.yml"
 if [[ -f "$MANIFEST_FILE" ]]; then
+  if [[ ! -e "$TARGET_DIR/.github/CODEOWNERS" ]]; then
+    SKIP_CODEOWNERS=1
+  fi
   if [[ -z "$SKILLS_DIR_OPT" ]]; then
     SKILLS_DIR_OPT="$(sed -n 's@/work/SKILL\.md$@@p' "$MANIFEST_FILE")"
   fi
@@ -280,6 +289,16 @@ JS_CONFIG="$SCOPE_DIR/.eng-playbook-js-checks.json"
 JS_RUNNER="$KIT_OWNED/scripts/js-checks/run.cjs"
 JS_ENABLED=0
 JS_CI=""
+JS_MANAGED=0
+if [[ -f "$MANIFEST_FILE" ]] && grep -Fxq "${SCOPE_PREFIX}scripts/js-checks/run.cjs" "$MANIFEST_FILE"; then
+  JS_MANAGED=1
+fi
+if [[ "$JS_MANAGED" == 0 && ( -f "$JS_CONFIG" || ( -n "$JS_CHECKS" && "$JS_CHECKS" != none ) ) ]]; then
+  if [[ -e "$SCOPE_DIR/scripts/js-checks" || -L "$SCOPE_DIR/scripts/js-checks" ]]; then
+    echo "Cannot install JS checks: unmanaged ${SCOPE_PREFIX}scripts/js-checks already exists. Resolve the conflict first." >&2
+    exit 1
+  fi
+fi
 if [[ -f "$JS_CONFIG" ]]; then
   node "$JS_RUNNER" --validate "$JS_CONFIG" "$JS_CHECKS"
   JS_ENABLED=1
@@ -287,7 +306,7 @@ elif [[ -n "$JS_CHECKS" && "$JS_CHECKS" != none ]]; then
   JS_CONTENT="$(node "$JS_RUNNER" --config "$JS_CHECKS")"
   write_generated_repo_file "${SCOPE_PREFIX}.eng-playbook-js-checks.json" "$JS_CONTENT"$'\n'
   JS_ENABLED=1
-elif [[ -f "$MANIFEST_FILE" ]] && grep -Fxq "${SCOPE_PREFIX}scripts/js-checks/run.cjs" "$MANIFEST_FILE"; then
+elif [[ "$JS_MANAGED" == 1 ]]; then
   echo "Missing $JS_CONFIG. Restore it with the selected rules or set its rules array to [] to disable checks." >&2
   exit 1
 fi
@@ -443,7 +462,9 @@ install_repo_file "$REPO_OWNED/ratchet.baseline" "${SCOPE_PREFIX}ratchet.baselin
 
 if [[ -z "$SUBDIR" ]]; then
   install_repo_file "$REPO_OWNED/.github/pull_request_template.md" ".github/pull_request_template.md"
-  install_repo_file "$REPO_OWNED/.github/CODEOWNERS" ".github/CODEOWNERS"
+  if [[ "$SKIP_CODEOWNERS" == 0 ]]; then
+    install_repo_file "$REPO_OWNED/.github/CODEOWNERS" ".github/CODEOWNERS"
+  fi
 fi
 
 # 6. Merge or create scoped AGENTS.md using marker block
@@ -553,6 +574,6 @@ if [[ -n "$SUBDIR" ]]; then
   echo "       /${SUBDIR}/ratchet.baseline          @org/team"
   echo "       /${SUBDIR}/scripts/check             @org/team"
   echo "       /${SUBDIR}/AGENTS.md                 @org/team"
-else
+elif [[ "$SKIP_CODEOWNERS" == 0 ]]; then
   echo "  4. Replace @org/eng-leads in .github/CODEOWNERS with your team handles."
 fi

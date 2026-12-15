@@ -75,6 +75,8 @@ test('scan and opt-in preserve existing violations and enforce only selected rul
 
   fs.writeFileSync(config, JSON.stringify({ rules: ['no-new-commments'] }));
   assert.match(run('./apps/demo/scripts/check', [], true), /no-new-commments/);
+  fs.unlinkSync(config);
+  assert.match(run('./apps/demo/scripts/check', [], true), /eng-playbook-js-checks\.json/);
 });
 
 test('invalid selections fail and opted-in CI fetches the comparison history', t => {
@@ -115,4 +117,33 @@ test('unchanged expired exceptions fail even without a source diff', t => {
   run('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
     '-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgSign=false', 'commit', '-qm', 'baseline']);
   assert.match(run('./apps/demo/scripts/check', [], true), /expired exception/);
+});
+
+test('a project-owned JS runner is neither invoked by default nor overwritten by opt-in', t => {
+  const { app, run, init } = fixture(t);
+  const file = join(app, 'scripts/js-checks/run.cjs');
+  const original = 'process.exit(23);';
+  fs.mkdirSync(join(file, '..'), { recursive: true });
+  fs.writeFileSync(file, original);
+  init();
+  init('--verify');
+  run('./apps/demo/scripts/check', []);
+  assert.match(run(install, ['--subdir', 'apps/demo', '--update', '--js-checks', 'all', '.'], true),
+    /already exists/);
+  assert.equal(fs.readFileSync(file, 'utf8'), original);
+  assert.equal(fs.existsSync(join(app, '.eng-playbook-js-checks.json')), false);
+  init('--verify');
+});
+
+test('skipping ownership survives verification and update and preserves existing owners', t => {
+  const { root, run } = fixture(t);
+  const owners = join(root, '.github/CODEOWNERS');
+  run(install, ['--skip-codeowners', '.']);
+  run(install, ['--verify', '.']);
+  run(install, ['--update', '.']);
+  assert.equal(fs.existsSync(owners), false);
+  fs.writeFileSync(owners, '* @example/owners\n');
+  run(install, ['--skip-codeowners', '.']);
+  run(install, ['--verify', '.']);
+  assert.equal(fs.readFileSync(owners, 'utf8'), '* @example/owners\n');
 });

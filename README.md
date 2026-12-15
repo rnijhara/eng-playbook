@@ -40,7 +40,7 @@ Optional flags: `--with-ci` (creates repo-owned `check.yml` / `check-<app>.yml`)
 
 If running Option B manually, finish in your target repo by:
 1. Filling in `./scripts/check` with your lint, typecheck, test, and build commands.
-2. Replacing `@org/eng-leads` in `.github/CODEOWNERS` with your real team handles (or remove if skipping for now).
+2. Replacing `@org/eng-leads` in `.github/CODEOWNERS` with your real team handles. Pass `--skip-codeowners` to leave ownership untouched. Updates and verification respect an absent ownership file.
 3. Filling in the 1-line summary and Commands in `AGENTS.md`.
 4. Running `./scripts/check` locally and opening your first PR.
 
@@ -53,7 +53,7 @@ node template/kit-owned/scripts/js-checks/run.cjs --scan /path/to/repo
 ./scripts/init-repo.sh --js-checks no-new-suppressions,no-disabled-tests /path/to/repo
 ```
 
-Use `all` for all three, or omit the option to leave them off. For a monorepo, scan the app directory and install with `--subdir apps/web` against the repo root. To opt in later, add `--js-checks` to `--update`. Once configured, edit the scoped `.eng-playbook-js-checks.json` directly. Its `rules` array holds the selected names. An empty array disables enforcement. Updates preserve your choices.
+Use `all` for all three, or omit the option to leave them off. For a monorepo, scan the app directory and install with `--subdir apps/web` against the repo root. To opt in later, add `--js-checks` to `--update`. Installation stops if the project already owns `scripts/js-checks`. Once configured, edit the scoped `.eng-playbook-js-checks.json` directly. Its `rules` array holds the selected names. An empty array disables enforcement. Updates preserve your choices.
 
 | Rule | New findings |
 | --- | --- |

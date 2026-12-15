@@ -51,7 +51,7 @@ Run `init-repo.sh` from `eng-playbook` with the matching flags (never copy or ha
 /path/to/eng-playbook/scripts/init-repo.sh --subdir apps/<app-name> .
 ```
 
-Pass `--pr-sections "<A>,<B>"` for custom required headings in local and CI checks. Add `--with-ci` and/or `--with-pr-lint` only for the requested workflows. Add `--skills-dir .claude/skills` if chosen.
+Pass `--pr-sections "<A>,<B>"` for custom required headings in local and CI checks. Add `--with-ci` and/or `--with-pr-lint` only for the requested workflows. Add `--skills-dir .claude/skills` if chosen. Pass `--skip-codeowners` when the user skips ownership.
 
 For JS/TS, pass `--js-checks all` or the exact comma-separated subset, such as `--js-checks no-new-suppressions,no-disabled-tests`. Omit the flag to skip activation. Verify that the `rules` array in the scoped, repository-owned `.eng-playbook-js-checks.json` matches the selection when enabled. Plain `--update` preserves it.
 
