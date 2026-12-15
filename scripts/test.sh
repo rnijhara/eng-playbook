@@ -15,8 +15,12 @@ kit = pathlib.Path(sys.argv[1])
 # 1. Static checks
 cursor_refs = []
 em_dashes = []
-for p in kit.rglob("*"):
-    if p.is_file() and ".git" not in p.parts:
+for directory, dirs, files in os.walk(kit):
+    dirs[:] = [d for d in dirs if d not in {".git", "node_modules"}]
+    for filename in files:
+        p = pathlib.Path(directory) / filename
+        if not p.is_file():
+            continue
         txt = p.read_text(errors="ignore")
         if "\u2014" in txt:
             em_dashes.append(str(p.relative_to(kit)))

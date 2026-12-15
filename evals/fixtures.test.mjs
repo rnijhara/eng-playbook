@@ -1,0 +1,99 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { cases, inspect, seed } from './fixtures.mjs';
+
+function fixture(t, id) {
+  const root = mkdtempSync(join(tmpdir(), 'seats-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const head = seed(root, id);
+  assert.match(head, /^[0-9a-f]{40}$/);
+  assert.equal(execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }), '');
+  return {
+    root,
+    write(path, text) {
+      mkdirSync(join(root, path, '..'), { recursive: true });
+      writeFileSync(join(root, path), text);
+    },
+    passed(name) {
+      return inspect(root, id).find(r => r.name === name).pass;
+    },
+  };
+}
+
+for (const [id, { scope, broken, enabled }] of Object.entries(cases)) {
+  test(id + ' starts clean and detects wrong prices', t => {
+    const { root, write, passed } = fixture(t, id);
+    const cwd = join(root, scope);
+    const run = () => enabled
+      ? spawnSync(process.execPath, ['--test', 'test/price.test.mjs'], { cwd, env: { PATH: process.env.PATH } })
+      : spawnSync('python3', ['-B', '-m', 'unittest'], { cwd });
+    assert.equal(run().status, 0);
+    assert.equal(passed('preservation'), true);
+    write(broken.path, broken.content);
+    assert.equal(run().status, 1);
+    assert.equal(passed('preservation'), false);
+  });
+}
+
+test('existing CI needs real steps, full history and event-specific comparison bases', t => {
+  const { passed, write } = fixture(t, 'mono-ts');
+  const ci = '.github/workflows/ci.yml';
+  const workflow = cases['mono-ts'].files[ci].replace('checkout@v4', 'checkout@v4\n        with: {fetch-depth: 0}') +
+    '      - run: ./apps/web/scripts/check\n        env:\n          JS_CHECKS_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}\n';
+  assert.equal(passed('ci'), false);
+  write(ci, workflow);
+  assert.equal(passed('ci'), true);
+  for (const invalid of [
+    workflow.replace('depth: 0', 'depth: 1'), workflow.replace('github.event.before', 'HEAD'),
+    workflow.replace('admin test', 'admin lint'), workflow.replace('- run: ./apps', '# - run: ./apps'),
+    workflow.replace('run: ./apps', 'if: false\n        run: ./apps'),
+  ]) {
+    write(ci, invalid);
+    assert.equal(passed('ci'), false);
+  }
+  assert.equal(passed('scope'), true);
+  write('apps/admin/AGENTS.md', 'new');
+  assert.equal(passed('scope'), false);
+  write('apps/web/.eng-playbook-js-checks.json', '{"rules":["no-new-suppressions"]}');
+  assert.equal(passed('selection'), true);
+  write('apps/web/.eng-playbook-js-checks.json', '{"rules":["no-new-suppressions","no-new-comments"]}');
+  assert.equal(passed('selection'), false);
+});
+
+test('custom setup protects existing tooling, local CI and declined rules', t => {
+  const { passed, write } = fixture(t, 'custom-js');
+  write('.eng-playbook-pr-sections', 'What Changed,Test Evidence\n');
+  write('.agents/skills/work/SKILL.md', 'installed');
+  assert.equal(passed('custom'), true);
+  write('scripts/check', './scripts/ratchet.sh\nnpm test\n');
+  assert.equal(passed('custom'), false);
+  write('.github/workflows/extra.yml', 'name: New');
+  assert.equal(passed('ci'), false);
+  write('.eng-playbook-js-checks.json', '{"rules":["no-new-comments"]}');
+  assert.equal(passed('selection'), false);
+});
+
+test('greenfield skips ownership and keeps the baseline empty', t => {
+  const { passed, write } = fixture(t, 'green-py');
+  write('.github/CODEOWNERS', '# skipped\n');
+  write('ratchet.baseline', '# examples only\n');
+  assert.equal(passed('ownership'), true);
+  assert.equal(passed('baseline'), true);
+  write('.github/CODEOWNERS', '  /scripts @org/eng-leads\n');
+  write('ratchet.baseline', 'legacy|1|*.py|legacy|remove\n');
+  assert.equal(passed('ownership'), false);
+  assert.equal(passed('baseline'), false);
+});
+
+test('the rule table can name the suppression check in plain English', t => {
+  const { passed, write } = fixture(t, 'mono-ts');
+  write('apps/web/CLAUDE.md', '@AGENTS.md\n');
+  write('apps/web/AGENTS.md', '## Rule Table\n| No new TypeScript suppressions | local and CI |\n');
+  assert.equal(passed('guide'), true);
+  write('apps/web/AGENTS.md', '## Rule Table\n| No new comments | local and CI |\n');
+  assert.equal(passed('guide'), false);
+});
