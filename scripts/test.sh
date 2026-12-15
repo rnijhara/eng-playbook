@@ -195,5 +195,57 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "no_any|1|" in (mono / "apps/web-app/ratchet.baseline").read_text()
     assert "# custom npm 11 pin" in (mono / ".github/workflows/check-web-app.yml").read_text()
 
+    custom = tmp_path / "custom"
+    (custom / "apps/demo").mkdir(parents=True)
+    setup = [str(kit / "scripts/init-repo.sh"), "--subdir", "apps/demo", str(custom)]
+    scope = custom / "apps/demo"
+    headings = "What Changed,Test Evidence"
+    workflow = custom / ".github/workflows/pr-lint-demo.yml"
+    work = custom / ".claude/skills/work/SKILL.md"
+    body = "## What Changed\nA supplier can see trips.\n## Test Evidence\nChecked three bookings.\n"
+    run(setup + ["--skills-dir", ".claude/skills", "--with-pr-lint", "--pr-sections", headings], custom)
+    original = workflow.read_bytes()
+    run(setup + ["--update"], custom)
+    assert work.is_file(), "Custom skill location lost on update"
+    assert workflow.read_bytes() == original, "Custom PR sections lost on update"
+    lint = ["python3", str(scope / "scripts/pr-lint.py"), "-"]
+    run(lint, custom, input_text=body)
+    run(lint, custom, input_text=body.replace("## Test Evidence", "## Other"), expect_ok=False)
+
+    def snapshot():
+        return {f: (f.stat().st_mtime_ns, f.read_bytes()) for f in custom.rglob("*") if f.is_file()}
+
+    (scope / ".eng-playbook-pr-sections").unlink()
+    (scope / ".eng-playbook-revision").unlink()
+    run(setup + ["--update"], custom)
+    assert work.is_file() and workflow.read_bytes() == original
+    run(lint, custom, input_text=body)
+    before = snapshot()
+    run(setup + ["--verify"], custom)
+    assert snapshot() == before
+    work.write_text("changed")
+    before = snapshot()
+    fail = run(setup + ["--verify"], custom, expect_ok=False)
+    assert "SKILL.md" in fail.stderr and before == snapshot()
+    run(setup + ["--update"], custom)
+    run(setup + ["--verify"], custom)
+    (scope / ".eng-playbook-revision").write_text("older-revision\n")
+    assert "revision" in run(setup + ["--verify"], custom, expect_ok=False).stderr
+    run(setup + ["--update", "--pr-sections", "Goal,Results"], custom)
+    assert "Goal,Results" in workflow.read_text()
+    run(lint, custom, input_text=body, expect_ok=False)
+    run(lint + ["--sections", headings], custom, input_text=body)
+    run(setup + ["--verify"], custom)
+    local = tmp_path / "local"
+    local.mkdir()
+    local_setup = [str(kit / "scripts/init-repo.sh"), str(local)]
+    run(local_setup + ["--pr-sections", headings], local)
+    run(local_setup + ["--update"], local)
+    run(local_setup + ["--verify"], local)
+    run(["python3", "scripts/pr-lint.py", "-"], local, input_text=body)
+    assert not (local / ".github/workflows").exists()
+    run([str(kit / "scripts/init-repo.sh"), "--verify", str(brown)], brown)
+    run([str(kit / "scripts/init-repo.sh"), "--verify", str(green)], green)
+
 print("eng-playbook self-test: ALL PASSED")
 PY

@@ -43,7 +43,7 @@ Run `init-repo.sh` from `eng-playbook` with the matching flags (never copy or ha
 /path/to/eng-playbook/scripts/init-repo.sh --subdir apps/<app-name> .
 ```
 
-Add `--with-ci` and/or `--with-pr-lint --pr-sections "<A>,<B>"` **only** if the user picked Option 3 in Step 2. Add `--skills-dir .claude/skills` if chosen.
+Pass `--pr-sections "<A>,<B>"` for custom required headings in local and CI checks. Add `--with-ci` and/or `--with-pr-lint` only for the requested workflows. Add `--skills-dir .claude/skills` if chosen.
 
 ## Step 4A: Brownfield repo (existing code & history)
 
@@ -71,7 +71,7 @@ Add `--with-ci` and/or `--with-pr-lint --pr-sections "<A>,<B>"` **only** if the 
 3. Confirm no `<fill in>` or `TODO` stubs remain in `AGENTS.md` or `scripts/check`.
 4. **Run `./<scope>scripts/check`** locally and prove it exits `0`. Fix any wiring error before handing off.
 5. **Commit messages (opt-in only):** Agents already default to Conventional Commits (`type(scope): subject`) unless `.commitlintrc*` specifies another format. Only add commit-message enforcement (`commitlint` / `commit-msg` hook) if the repo explicitly opts in.
-6. Confirm `.eng-playbook-version` and `.eng-playbook-manifest` exist in `<scope>` and no temporary setup files were left behind.
+6. Run `init-repo.sh --verify` with the same target and scope. Confirm no temporary setup files were left behind.
 
 ## Step 6: Optional live verification offer
 

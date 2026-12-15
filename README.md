@@ -28,7 +28,13 @@ It runs `init-repo.sh` deterministically, then inspects your stack/history (or s
 # Pull kit updates later without touching repo-owned files
 ./scripts/init-repo.sh --update /path/to/your-repo
 ./scripts/init-repo.sh --update --subdir apps/web-app /path/to/monorepo
+
+./scripts/init-repo.sh --verify --subdir apps/web-app /path/to/monorepo
 ```
+
+`--verify` compares the installation with this checkout without changing the target. It checks the managed files and AGENTS block, required file presence, executable checks, version and source revision. A clean Git checkout records its commit. An archive or modified kit records a content hash. Run the project's `scripts/check` separately to verify behaviour.
+
+Updates retain the skills location, PR headings and opted-in PR lint workflow. Set `--pr-sections` once to configure the installed linter, even when using local checks only. Explicit `--sections` or `PR_LINT_SECTIONS` override these defaults.
 
 Optional flags: `--with-ci` (creates repo-owned `check.yml` / `check-<app>.yml`), `--with-pr-lint` (creates kit-owned `pr-lint.yml` / `pr-lint-<app>.yml`), `--pr-sections "<A>,<B>"`, and `--skills-dir <relpath>`.
 
@@ -52,7 +58,7 @@ Engineers only need to remember **one** skill: **`/work`** (and even if they for
 | **2. Understand** | Read-only trace of runtime behavior and git/PR history before touching unfamiliar code. | `work` -> `playbooks/investigation.md` |
 | **3. Build** | Enforces repro-first bug fixes, data-shape-first features, and contract-pinned refactors. | `work` -> `bug-fix.md`, `feature.md`, `refactoring.md` |
 | **4. Verify** | Single local/CI command (`./scripts/check`) + live app verification (`verify-<app>`) + opt-in formal verification (`verify-<property>`) for the scariest ~5%. | `scripts/check`, `create-verification-skill`, `create-formal-verification-skill` |
-| **5. Review & Ship** | Small green commits, comment/slop cleanup, blast-radius check on high-risk seams, <40-line PR briefing enforced by CI, human approval on gate files. | `work` -> `opening-a-pr.md`, `pr-lint.yml`, `CODEOWNERS` |
+| **5. Review & Ship** | Small green commits, comment/slop cleanup, blast-radius check on high-risk seams, short PR briefing with optional CI checks for required sections, human approval on gate files. | `work` -> `opening-a-pr.md`, `pr-lint.yml`, `CODEOWNERS` |
 | **6. Compound (Rule of Two)** | Any mistake or review comment seen **twice** becomes a permanent guardrail (architecture -> types/lint/ratchet -> behavioral test -> Rule Table). | `correct`, `scripts/ratchet.sh`, `maintain-*-verification-skill` |
 
 ---
@@ -75,7 +81,7 @@ Use this bar when filling in `## Verification` on every PR:
 
 | Ownership | Files | Behavior on `--update` |
 | :--- | :--- | :--- |
-| **Kit-owned** | `.agents/skills/work/` (with `playbooks/`), `.agents/skills/{correct,create-*,maintain-*}`, `scripts/ratchet.sh`, `scripts/pr-lint.py`, opted-in `pr-lint*.yml`, marked block in `AGENTS.md` | Safely updated and stale kit files pruned; tracked via `.eng-playbook-version` and `.eng-playbook-manifest` |
+| **Kit-owned** | `.agents/skills/work/` (with `playbooks/`), `.agents/skills/{correct,create-*,maintain-*}`, `scripts/ratchet.sh`, `scripts/pr-lint.py`, opted-in `pr-lint*.yml`, marked block in `AGENTS.md` | Safely updated and stale kit files pruned; tracked via `.eng-playbook-version`, `.eng-playbook-revision`, `.eng-playbook-manifest` and `.eng-playbook-pr-sections` |
 | **Repo-owned** | `AGENTS.md` body & Rule Table, `CLAUDE.md`, `scripts/check`, `ratchet.baseline`, opted-in `check*.yml`, `.github/pull_request_template.md`, `.github/CODEOWNERS`, generated `.agents/skills/verify-*/` | Created once on init; **never overwritten** |
 
 ---

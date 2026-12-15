@@ -27,7 +27,7 @@ Human review is not on this ladder. Asking reviewers to catch the same mistake r
 
 - Fix the highest-impact classes in small, separate commits.
 - **Prove each new check fails on a real past mistake** before keeping it.
-- Ensure `./scripts/check` runs the exact same check locally and in CI.
+- Wire the rule into `./scripts/check`. Verify the same rule in CI when configured. Identify local-only checks explicitly.
 - Inline exceptions must sit on the offending line with a reason, an expiry date, and a human approver:
   `ratchet-ignore: <rule_id> | <reason> | expires:YYYY-MM-DD | approved-by:@handle`
 

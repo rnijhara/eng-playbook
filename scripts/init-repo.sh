@@ -10,7 +10,7 @@ REPO_OWNED="$KIT_ROOT/template/repo-owned"
 MODE="init"
 SUBDIR=""
 SKILLS_DIR_OPT=""
-PR_SECTIONS="Why,Verification"
+PR_SECTIONS=""
 WITH_CI=0
 WITH_PR_LINT=0
 TARGET_DIR=""
@@ -23,6 +23,7 @@ Usage:
 GitHub Actions workflows are NOT installed by default (opt in with --with-ci / --with-pr-lint).
 
 Options:
+  --verify                 Check the installed kit against this checkout without changing the target.
   --update                 Update kit-owned files and refresh the managed AGENTS.md block.
                            Never overwrites repo-owned files or generated verify-* skills.
   --subdir <relpath>       Monorepo app-scoped install (e.g., --subdir apps/web-app).
@@ -34,7 +35,7 @@ Options:
                            (.github/workflows/check.yml or check-<slug>.yml). Never overwritten on --update.
   --with-pr-lint           Opt in to installing the kit-owned PR briefing lint workflow
                            (.github/workflows/pr-lint.yml or pr-lint-<slug>.yml).
-  --pr-sections <csv>      Required PR body H2 headings for --with-pr-lint (default: "Why,Verification").
+  --pr-sections <csv>      Required PR body H2 headings for local and CI checks (default: "Why,Verification").
                            Example: --pr-sections "What Changed,Test Evidence"
   -h, --help               Show this help.
 EOF
@@ -42,8 +43,12 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --update)
-      MODE="update"
+    --update|--verify)
+      if [[ "$MODE" != init ]]; then
+        echo "Choose either --update or --verify." >&2
+        exit 1
+      fi
+      MODE="${1#--}"
       shift
       ;;
     --subdir)
@@ -114,6 +119,29 @@ else
   SLUG=""
 fi
 
+MANIFEST_FILE="$SCOPE_DIR/.eng-playbook-manifest"
+SECTIONS_FILE="$SCOPE_DIR/.eng-playbook-pr-sections"
+PR_WF_REL=".github/workflows/pr-lint${SLUG:+-$SLUG}.yml"
+if [[ -f "$MANIFEST_FILE" ]]; then
+  if [[ -z "$SKILLS_DIR_OPT" ]]; then
+    SKILLS_DIR_OPT="$(sed -n 's@/work/SKILL\.md$@@p' "$MANIFEST_FILE")"
+  fi
+  if grep -Fxq "$PR_WF_REL" "$MANIFEST_FILE"; then
+    WITH_PR_LINT=1
+    if [[ -z "$PR_SECTIONS" && ! -f "$SECTIONS_FILE" && -f "$TARGET_DIR/$PR_WF_REL" ]]; then
+      PR_SECTIONS="$(sed -n 's/^ *PR_LINT_SECTIONS: "\(.*\)"$/\1/p' "$TARGET_DIR/$PR_WF_REL")"
+    fi
+  fi
+fi
+if [[ -z "$PR_SECTIONS" && -f "$SECTIONS_FILE" ]]; then
+  PR_SECTIONS="$(cat "$SECTIONS_FILE")"
+fi
+PR_SECTIONS="${PR_SECTIONS:-Why,Verification}"
+if [[ "$PR_SECTIONS" == *$'\n'* || "$PR_SECTIONS" == *$'\r'* || "$PR_SECTIONS" == *'"'* || "$PR_SECTIONS" == *'\'* || "$PR_SECTIONS" == *'${{'* || -z "${PR_SECTIONS//[[:space:],]/}" ]]; then
+  echo "Invalid PR section list." >&2
+  exit 1
+fi
+
 # Determine skills directory relative to repo root
 if [[ -n "$SKILLS_DIR_OPT" ]]; then
   SKILLS_REL="${SKILLS_DIR_OPT#./}"
@@ -121,6 +149,15 @@ if [[ -n "$SKILLS_DIR_OPT" ]]; then
 else
   SKILLS_REL="${SCOPE_PREFIX}.agents/skills"
 fi
+
+for rel in "$SUBDIR" "$SKILLS_REL"; do
+  if [[ "$rel" == /* || "/$rel/" == */../* || "$rel" == *$'\n'* ]]; then
+    echo "Expected a relative path inside the target repository." >&2
+    exit 1
+  fi
+done
+
+REVISION="$(python3 "$SCRIPT_DIR/revision.py")"
 
 # Compute how AGENTS.md inside SCOPE_DIR references the skills directory
 if [[ -n "$SUBDIR" && "$SKILLS_REL" == "${SCOPE_PREFIX}"* ]]; then
@@ -136,11 +173,23 @@ SKIPPED=()
 WARNINGS=()
 NEW_MANIFEST=()
 
+verify_file() {
+  local file="$1"
+  if [[ ! -f "$TARGET_DIR/$file" ]] || ! cmp -s "$2" "$TARGET_DIR/$file"; then
+    echo "Missing or changed: $file" >&2
+    exit 1
+  fi
+}
+
 install_kit_file() {
   local src="$1"
   local rel_from_repo="$2"
   local dest="$TARGET_DIR/$rel_from_repo"
   NEW_MANIFEST+=("$rel_from_repo")
+  if [[ "$MODE" == verify ]]; then
+    verify_file "$rel_from_repo" "$src"
+    return
+  fi
   mkdir -p "$(dirname "$dest")"
   if [[ -f "$dest" ]]; then
     if ! cmp -s "$src" "$dest"; then
@@ -160,6 +209,10 @@ write_generated_kit_file() {
   local content="$2"
   local dest="$TARGET_DIR/$rel_from_repo"
   NEW_MANIFEST+=("$rel_from_repo")
+  if [[ "$MODE" == verify ]]; then
+    verify_file "$rel_from_repo" <(printf '%s' "$content")
+    return
+  fi
   mkdir -p "$(dirname "$dest")"
   local tmp
   tmp="$(mktemp)"
@@ -182,6 +235,10 @@ write_generated_repo_file() {
   local rel_from_repo="$1"
   local content="$2"
   local dest="$TARGET_DIR/$rel_from_repo"
+  if [[ "$MODE" == verify ]]; then
+    [[ -f "$dest" ]] || { echo "Missing: $rel_from_repo" >&2; exit 1; }
+    return
+  fi
   mkdir -p "$(dirname "$dest")"
   if [[ -e "$dest" ]]; then
     SKIPPED+=("$rel_from_repo (repo-owned, kept)")
@@ -195,6 +252,10 @@ install_repo_file() {
   local src="$1"
   local rel_from_repo="$2"
   local dest="$TARGET_DIR/$rel_from_repo"
+  if [[ "$MODE" == verify ]]; then
+    [[ -f "$dest" ]] || { echo "Missing: $rel_from_repo" >&2; exit 1; }
+    return
+  fi
   mkdir -p "$(dirname "$dest")"
   if [[ -e "$dest" ]]; then
     SKIPPED+=("$rel_from_repo (repo-owned, kept)")
@@ -220,18 +281,6 @@ while IFS= read -r -d '' src; do
 done < <(find "$KIT_OWNED/scripts" -type f -print0 | sort -z)
 
 # 3. Opt-in GitHub Actions workflows (never installed by default)
-if [[ -n "$SUBDIR" ]]; then
-  PR_WF_REL=".github/workflows/pr-lint-${SLUG}.yml"
-else
-  PR_WF_REL=".github/workflows/pr-lint.yml"
-fi
-
-# Preserve opted-in pr-lint workflow during --update even if flag wasn't repeated
-MANIFEST_FILE="$SCOPE_DIR/.eng-playbook-manifest"
-if [[ "$MODE" == "update" && "$WITH_PR_LINT" -eq 0 && -f "$MANIFEST_FILE" ]] && grep -Fxq "$PR_WF_REL" "$MANIFEST_FILE"; then
-  WITH_PR_LINT=1
-fi
-
 if [[ "$WITH_CI" -eq 1 ]]; then
   if [[ -n "$SUBDIR" ]]; then
     CHECK_WF_REL=".github/workflows/check-${SLUG}.yml"
@@ -334,7 +383,7 @@ EOF
 fi
 
 # 4. Prune stale kit-owned files from previous manifest (never touches repo-owned files)
-if [[ -f "$MANIFEST_FILE" ]]; then
+if [[ "$MODE" != verify && -f "$MANIFEST_FILE" ]]; then
   while IFS= read -r old_rel; do
     [[ -n "$old_rel" ]] || continue
     still_present=0
@@ -366,7 +415,7 @@ fi
 AGENTS_DEST="$SCOPE_DIR/AGENTS.md"
 AGENTS_TEMPLATE="$REPO_OWNED/AGENTS.md"
 
-python3 - "$AGENTS_TEMPLATE" "$AGENTS_DEST" "$VERSION" "$AGENTS_SKILLS_REF" "$SUBDIR" <<'PY'
+python3 - "$AGENTS_TEMPLATE" "$AGENTS_DEST" "$VERSION" "$AGENTS_SKILLS_REF" "$SUBDIR" "$MODE" <<'PY'
 import pathlib, re, sys
 
 tpl_path = pathlib.Path(sys.argv[1])
@@ -396,7 +445,10 @@ if subdir:
         f"eng-playbook/scripts/init-repo.sh --update --subdir {subdir}",
     )
 
-if not dest_path.exists():
+if sys.argv[6] == "verify":
+    if not dest_path.is_file() or block_re.findall(dest_path.read_text()) != [managed_block]:
+        raise SystemExit(f"Missing or changed managed block in {dest_path}")
+elif not dest_path.exists():
     out = block_re.sub(lambda _: managed_block, tpl, count=1)
     dest_path.write_text(out)
 else:
@@ -413,6 +465,21 @@ if ! grep -q "<!-- eng-playbook:start" "$AGENTS_DEST"; then
   echo "Error: failed to write managed block in $AGENTS_DEST" >&2
   exit 1
 fi
+
+if [[ "$MODE" == verify ]]; then
+  verify_file "${SCOPE_PREFIX}.eng-playbook-version" <(printf '%s\n' "$VERSION")
+  verify_file "${SCOPE_PREFIX}.eng-playbook-revision" <(printf '%s\n' "$REVISION")
+  verify_file "${SCOPE_PREFIX}.eng-playbook-pr-sections" <(printf '%s\n' "$PR_SECTIONS")
+  verify_file "${SCOPE_PREFIX}.eng-playbook-manifest" <(printf '%s\n' "${NEW_MANIFEST[@]}")
+  for entry in scripts/check scripts/ratchet.sh; do
+    [[ -x "$SCOPE_DIR/$entry" ]] || { echo "Not executable: $entry" >&2; exit 1; }
+  done
+  echo "Verified eng-playbook v$VERSION ($REVISION) in $SCOPE_DIR"
+  exit 0
+fi
+
+printf '%s\n' "$REVISION" > "$SCOPE_DIR/.eng-playbook-revision"
+printf '%s\n' "$PR_SECTIONS" > "$SECTIONS_FILE"
 
 # 7. Record installed version and kit-owned manifest
 printf '%s\n' "$VERSION" > "$SCOPE_DIR/.eng-playbook-version"

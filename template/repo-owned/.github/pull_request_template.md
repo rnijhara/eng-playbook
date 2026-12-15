@@ -2,7 +2,7 @@
 <!-- Required: 1 to 3 sentences explaining the user problem or goal. -->
 
 ## Verification
-<!-- Required (enforced by CI): paste real proof, never "tests pass" or "N/A" alone.
+<!-- Required: paste real proof, never "tests pass" or "N/A" alone.
   - Web UI: live flow run + screenshot/video
   - Backend/API: real request/response + DB readback
   - CLI: real command invocation + output on fixture

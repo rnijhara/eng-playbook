@@ -13,7 +13,7 @@ Run this before pushing and opening any PR.
   3. Links to external specs, issues, or upstream bugs
   4. Non-obvious behavior forced by an external dependency you cannot reshape
   5. Active `ratchet-ignore` lines with reason, expiry date, and approver
-- **Story-ordered green commits:** Rebase into small, landable commits. Follow the repo's `.commitlintrc*` rules if present (including required scopes or ticket footers such as `PROJ-1234`); otherwise use `type(scope): subject`, naming the real symbol. Example: failing test commit then fix commit inside one PR; subtraction commit before reshape commit. Every merged PR keeps `main` green.
+- **Keep each commit green.** Follow the repo's commit rules, including required scopes and ticket footers. Otherwise use `type(scope): subject`. Run a regression test against the broken code first and commit it with the fix.
 
 ## 2. Blast-radius check (conditional, 5 minutes)
 
@@ -25,13 +25,15 @@ Run this whenever the diff touches **DB schemas/stored JSON, auth/permissions, w
 
 Run `./scripts/check` and confirm zero errors. Run the repo's `.agents/skills/verify-*/` skill when user-facing behavior changed.
 
-## 4. Write the PR briefing (<40 lines)
+## 4. Write the PR briefing
+
+Aim for fewer than 40 lines in the summary. The optional linter checks required headings and flags missing or boilerplate content.
 
 If the repo already has `.github/pull_request_template.md`, follow its title format and required headings (such as Jira ticket links and `## What Changed` / `## Test Evidence`) while keeping real proof in the verification/evidence section.
 
 Otherwise, use title `type(scope): subject`, open ready (`draft: false` unless explicitly WIP), and include:
 
-Required headings (enforced by CI):
+Default required headings:
 - `## Why` (the goal or user problem, in 1 to 3 sentences)
 - `## Verification` (exact commands run + observed output, screenshots/video, or DB readback; never "tests pass" or "it compiles")
 
