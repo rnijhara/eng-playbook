@@ -11,6 +11,7 @@ MODE="init"
 SUBDIR=""
 SKILLS_DIR_OPT=""
 PR_SECTIONS=""
+JS_CHECKS=""
 WITH_CI=0
 WITH_PR_LINT=0
 TARGET_DIR=""
@@ -31,6 +32,9 @@ Options:
                            and leaves root repo files untouched.
   --skills-dir <relpath>   Override where kit skills are installed relative to repo root
                            (default: .agents/skills, or <subdir>/.agents/skills with --subdir).
+  --js-checks <selection>  Enable JS/TS checks on setup (all, none or a comma-separated subset of
+                           no-new-comments,no-new-suppressions,no-disabled-tests).
+                           Updates preserve the scoped .eng-playbook-js-checks.json.
   --with-ci                Opt in to creating a repo-owned GitHub Actions check workflow
                            (.github/workflows/check.yml or check-<slug>.yml). Never overwritten on --update.
   --with-pr-lint           Opt in to installing the kit-owned PR briefing lint workflow
@@ -57,6 +61,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --skills-dir)
       SKILLS_DIR_OPT="${2:-}"
+      shift 2
+      ;;
+    --js-checks)
+      JS_CHECKS="${2:?--js-checks needs a selection}"
       shift 2
       ;;
     --with-ci)
@@ -268,6 +276,32 @@ install_repo_file() {
   fi
 }
 
+JS_CONFIG="$SCOPE_DIR/.eng-playbook-js-checks.json"
+JS_RUNNER="$KIT_OWNED/scripts/js-checks/run.cjs"
+JS_ENABLED=0
+JS_CI=""
+if [[ -f "$JS_CONFIG" ]]; then
+  node "$JS_RUNNER" --validate "$JS_CONFIG" "$JS_CHECKS"
+  JS_ENABLED=1
+elif [[ -n "$JS_CHECKS" && "$JS_CHECKS" != none ]]; then
+  JS_CONTENT="$(node "$JS_RUNNER" --config "$JS_CHECKS")"
+  write_generated_repo_file "${SCOPE_PREFIX}.eng-playbook-js-checks.json" "$JS_CONTENT"$'\n'
+  JS_ENABLED=1
+elif [[ -f "$MANIFEST_FILE" ]] && grep -Fxq "${SCOPE_PREFIX}scripts/js-checks/run.cjs" "$MANIFEST_FILE"; then
+  echo "Missing $JS_CONFIG. Restore it with the selected rules or set its rules array to [] to disable checks." >&2
+  exit 1
+fi
+
+if [[ "$JS_ENABLED" == 1 ]]; then
+  JS_CI='
+        with:
+          fetch-depth: 0
+      - name: Select comparison base
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: echo "JS_CHECKS_BASE=$BASE_SHA" >> "$GITHUB_ENV"'
+fi
+
 # 1. Install kit-owned skills
 while IFS= read -r -d '' src; do
   rel_in_skills="${src#"$KIT_OWNED/.agents/skills"/}"
@@ -277,6 +311,7 @@ done < <(find "$KIT_OWNED/.agents/skills" -type f -print0 | sort -z)
 # 2. Install kit-owned scripts (ratchet.sh, pr-lint.py) into scope dir
 while IFS= read -r -d '' src; do
   rel_in_scripts="${src#"$KIT_OWNED/scripts"/}"
+  if [[ "$rel_in_scripts" == js-checks/* && "$JS_ENABLED" == 0 ]]; then continue; fi
   install_kit_file "$src" "${SCOPE_PREFIX}scripts/$rel_in_scripts"
 done < <(find "$KIT_OWNED/scripts" -type f -print0 | sort -z)
 
@@ -302,7 +337,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4$JS_CI
       # Add your stack toolchain setup here (e.g. setup-node / npm ci, setup-python).
       - name: Run ${SLUG} check (local/CI parity)
         run: ./${SUBDIR}/scripts/check
@@ -310,7 +345,7 @@ EOF
 )"
     write_generated_repo_file "$CHECK_WF_REL" "$CHECK_WF_CONTENT"$'\n'
   else
-    CHECK_WF_CONTENT="$(cat <<'EOF'
+    CHECK_WF_CONTENT="$(cat <<EOF
 name: Check
 
 on:
@@ -322,7 +357,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4$JS_CI
       # Add your stack toolchain setup here (e.g. setup-node / npm ci, setup-python).
       - name: Run repo check (local/CI parity)
         run: ./scripts/check
@@ -504,6 +539,10 @@ if [[ ${#WARNINGS[@]} -gt 0 ]]; then
   for w in "${WARNINGS[@]}"; do echo "    ! $w"; done
 fi
 echo ""
+if [[ "$JS_ENABLED" == 1 ]]; then
+  echo "JS/TS rules: $JS_CONFIG"
+  echo "Ensure ${SCOPE_PREFIX}scripts/check calls scripts/ratchet.sh. Existing CI needs full Git history and JS_CHECKS_BASE."
+fi
 echo "Next steps:"
 echo "  1. Fill in ${SCOPE_PREFIX}scripts/check with your lint, typecheck, test, and build commands."
 echo "  2. Fill in the 1-line summary and Commands in ${SCOPE_PREFIX}AGENTS.md, then run ./${SCOPE_PREFIX}scripts/check."

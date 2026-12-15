@@ -50,4 +50,4 @@ Reviewers focus on:
 - The change addresses the stated user problem.
 - The evidence supports each claim within the scope actually tested.
 - Core types, boundaries, and data shapes are clean.
-- **Gate changes require explicit human approval:** any edit to `ratchet.baseline`, `scripts/check`, lint/typecheck configs, `.github/workflows/`, `CODEOWNERS`, or the `AGENTS.md` Rule Table must be justified and approved by a human owner.
+- **Gate changes require explicit human approval:** any edit to `ratchet.baseline`, `.eng-playbook-js-checks.json`, `scripts/check`, lint/typecheck configs, `.github/workflows/`, `CODEOWNERS`, or the `AGENTS.md` Rule Table must be justified and approved by a human owner.

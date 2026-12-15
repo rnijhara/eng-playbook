@@ -44,6 +44,31 @@ If running Option B manually, finish in your target repo by:
 3. Filling in the 1-line summary and Commands in `AGENTS.md`.
 4. Running `./scripts/check` locally and opening your first PR.
 
+### Optional JavaScript and TypeScript checks
+
+All three start off. During bootstrap the agent scans the chosen Git scope, checks for overlap with existing tooling, shows the counts and asks which rules to enable. For a manual setup, run these commands from the playbook checkout.
+
+```bash
+node template/kit-owned/scripts/js-checks/run.cjs --scan /path/to/repo
+./scripts/init-repo.sh --js-checks no-new-suppressions,no-disabled-tests /path/to/repo
+```
+
+Use `all` for all three, or omit the option to leave them off. For a monorepo, scan the app directory and install with `--subdir apps/web` against the repo root. To opt in later, add `--js-checks` to `--update`. Once configured, edit the scoped `.eng-playbook-js-checks.json` directly. Its `rules` array holds the selected names. An empty array disables enforcement. Updates preserve your choices.
+
+| Rule | New findings |
+| --- | --- |
+| `no-new-comments` | Line, block and JSX comments. Allows leading license headers, standalone HTTP(S) links, JSDoc on directly exported APIs and public members, and structured exceptions. Suppression directives belong to the next rule. |
+| `no-new-suppressions` | ESLint disable directives, `@ts-ignore`, `@ts-nocheck` and `@ts-expect-error` without a reason containing at least three letters or digits. |
+| `no-disabled-tests` | Explicit Jest and Vitest skips and focused tests, including `.skip`, `.only`, `xit`, `xdescribe`, `fit` and `fdescribe`. Dynamic wrappers and conditional skips are outside scope. |
+
+For an approved dependency quirk, use `// ratchet-ignore: no-new-comments | reason | expires:YYYY-MM-DD | approved-by:@owner`. For a suppression, append ` -- ratchet-ignore: no-new-suppressions | reason | expires:YYYY-MM-DD | approved-by:@owner` to its directive. Reviewers verify the approval. The check validates format and expiry, including on unchanged files. Disabled tests have no inline exception.
+
+The scan and enabled rules use Git, Node 20+ and npm. On first use npm caches a locked TypeScript parser outside the project with lifecycle scripts disabled. No ESLint configuration or project dependency changes are required. Default installs need no Node runtime.
+
+Run the target's `./scripts/check` through its usual entry point. A custom check must call `scripts/ratchet.sh`. The runner compares scoped JS, JSX, TS and TSX files (including CJS, MJS, CTS and MTS) and nonignored untracked sources against the Git merge base. Matching findings in the same file or a Git-detected rename are grandfathered in. Replacing a finding with a different one fails even if the total stays flat.
+
+Supply `JS_CHECKS_BASE` in CI (the PR base SHA or the push’s previous commit). GitHub pull requests also support the fetched `GITHUB_BASE_REF`. Set `JS_CHECKS_BASE=origin/main` locally to pin a comparison. Locally the default uses the repository’s default branch or main/master when available, otherwise HEAD. On the default branch it checks uncommitted work. New CI workflows created with the checks fetch full history and pass the event base. Update existing workflows yourself to fetch that history and provide the base. Review changes to the configuration and managed check files as gate changes.
+
 ---
 
 ## How Engineers Use It Day to Day
@@ -81,8 +106,8 @@ Use this bar when filling in `## Verification` on every PR:
 
 | Ownership | Files | Behavior on `--update` |
 | :--- | :--- | :--- |
-| **Kit-owned** | `.agents/skills/work/` (with `playbooks/`), `.agents/skills/{correct,create-*,maintain-*}`, `scripts/ratchet.sh`, `scripts/pr-lint.py`, opted-in `pr-lint*.yml`, marked block in `AGENTS.md` | Safely updated and stale kit files pruned; tracked via `.eng-playbook-version`, `.eng-playbook-revision`, `.eng-playbook-manifest` and `.eng-playbook-pr-sections` |
-| **Repo-owned** | `AGENTS.md` body & Rule Table, `CLAUDE.md`, `scripts/check`, `ratchet.baseline`, opted-in `check*.yml`, `.github/pull_request_template.md`, `.github/CODEOWNERS`, generated `.agents/skills/verify-*/` | Created once on init; **never overwritten** |
+| **Kit-owned** | `.agents/skills/work/` (with `playbooks/`), `.agents/skills/{correct,create-*,maintain-*}`, `scripts/ratchet.sh`, `scripts/pr-lint.py`, opted-in `scripts/js-checks/`, opted-in `pr-lint*.yml`, marked block in `AGENTS.md` | Safely updated and stale kit files pruned; tracked via `.eng-playbook-version`, `.eng-playbook-revision`, `.eng-playbook-manifest` and `.eng-playbook-pr-sections` |
+| **Repo-owned** | `AGENTS.md` body & Rule Table, `CLAUDE.md`, `scripts/check`, `ratchet.baseline`, `.eng-playbook-js-checks.json`, opted-in `check*.yml`, `.github/pull_request_template.md`, `.github/CODEOWNERS`, generated `.agents/skills/verify-*/` | Created once on init; **never overwritten** |
 
 ---
 

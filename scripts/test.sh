@@ -249,5 +249,7 @@ with tempfile.TemporaryDirectory() as tmp:
     run([str(kit / "scripts/init-repo.sh"), "--verify", str(brown)], brown)
     run([str(kit / "scripts/init-repo.sh"), "--verify", str(green)], green)
 
-print("eng-playbook self-test: ALL PASSED")
 PY
+
+node --test "$KIT_ROOT"/tests/*.test.cjs
+echo "eng-playbook self-test: ALL PASSED"
