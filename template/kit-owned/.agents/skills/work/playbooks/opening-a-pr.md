@@ -23,7 +23,7 @@ Run this whenever the diff touches **DB schemas/stored JSON, auth/permissions, w
 
 ## 3. Run full local/CI parity
 
-Run `./scripts/check` and confirm zero errors. For user-facing changes, run the applicable `.agents/skills/verify-*/` checks and confirm which paths actually ran.
+Run `./scripts/check` and confirm zero errors. For user-facing changes, run the project’s applicable verification skills and confirm which paths actually ran.
 
 ## 4. Write the PR briefing
 

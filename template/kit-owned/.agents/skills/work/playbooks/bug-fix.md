@@ -6,7 +6,7 @@ Be scientific. Every shipped line must trace to observed runtime evidence. Belt-
 
 ## Steps
 
-1. **Reproduce first:** Reproduce the failure on the real surface (failing test, CLI command, API request, or `.agents/skills/verify-*/`) before editing production code. Record the exact failing output.
+1. **Reproduce first:** Reproduce the failure on the real surface (failing test, CLI command, API request, or the project’s verification skill) before editing production code. Record the exact failing output.
 2. **Find the root cause:** Trace backward to the first place the system made a wrong decision or entered an illegal state.
    - Ask whether the state that triggered the symptom is legitimate. If it should never exist, adding a null check or retry where it crashed hides the bug. Fix what produced the bad state.
    - **Attack the premise:** If two fixes sharing one assumption fail, stop. Write down the shared assumption in one sentence and test it directly before trying a third fix.

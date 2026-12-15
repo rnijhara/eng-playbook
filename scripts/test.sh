@@ -207,6 +207,8 @@ with tempfile.TemporaryDirectory() as tmp:
     original = workflow.read_bytes()
     run(setup + ["--update"], custom)
     assert work.is_file(), "Custom skill location lost on update"
+    for doc in (custom / ".claude/skills").rglob("*.md"):
+        assert ".agents/skills/verify-" not in doc.read_text(), f"Hardcoded verification skill path in {doc}"
     assert workflow.read_bytes() == original, "Custom PR sections lost on update"
     lint = ["python3", str(scope / "scripts/pr-lint.py"), "-"]
     run(lint, custom, input_text=body)
