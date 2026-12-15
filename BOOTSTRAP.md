@@ -17,12 +17,19 @@ Read the repo before asking a single question:
 2. **Existing PR template & commitlint:** Read `.github/pull_request_template.md` and `.commitlintrc*` if present. Note exact rationale/evidence heading names (e.g., `What Changed,Test Evidence`).
 3. **Existing agent setup, docs & CI:** Read root/app `AGENTS.md`, `CLAUDE.md`, `README.md`, `.claude/skills/`, `.cursor/rules/`, `.agents/skills/`, and `.github/workflows/`. Extract any non-obvious constraints already documented in the repo (toolchain pins, feature flags, read-only external stores, deploy caveats).
 4. **Build/test scripts & history:** Read `package.json` / `pyproject.toml` / `go.mod` / `Makefile` and the last ~50 commits (`git log --oneline -50 -- <scope>`). Watch for mutating scripts (such as `lint` running `eslint --fix`) and repeat fix patterns.
+5. **JS/TS only.** Inspect the selected app’s source, test framework, lint rules and CI for existing enforcement. From the Git repository root, run the survey. For a monorepo, replace the final `.` with the selected app directory, such as `apps/web`.
+
+   ```bash
+   node /path/to/eng-playbook/template/kit-owned/scripts/js-checks/run.cjs --scan .
+   ```
+
+   The first run uses npm to cache a pinned TypeScript parser outside the target. The survey leaves the target unchanged. Report unavailable or incomplete scans as unknown. For an empty project, confirm the stack before the survey. With no Git repository, explain the prerequisite before offering Git-based checks.
 
 ## Step 2: Ask only fast, factual setup choices
 
 Do **not** ask open-ended questions like *"what mistakes keep repeating?"* or *"what gotchas exist?"* (the agent mines those from the repo and proposes a concrete draft to confirm in Step 4).
 
-Ask only:
+Ask only for choices the user has yet to make.
 1. **CI setup:** Which do you want right now?
    - **Local only for now** (run `./scripts/check` locally; skip CI changes and wire CI later)
    - **Hook into existing CI** (add `./scripts/check` as a step in the existing workflow)
@@ -30,6 +37,7 @@ Ask only:
 2. **`CODEOWNERS`:** What GitHub team/maintainer handle should own gate files (or skip for now)?
 3. **Only if `.claude/skills/` already exists:** Keep kit skills isolated in `<subdir>/.agents/skills` or install into `.claude/skills`?
 4. **Greenfield with no code yet only:** What stack/language and primary surface (web UI, API, CLI, infra)?
+5. **JS/TS projects only.** Show one row per rule (`no-new-comments`, `no-new-suppressions`, `no-disabled-tests`) with current matches, existing coverage and a recommendation. Explain that the checks flag additions relative to the Git base. Avoid duplicating active gates. Ask once, separately from CI, “Which checks should I enable? Choose all, name a subset or choose none.” Enable only the explicit selection. Skip this question on updates that preserve an existing selection.
 
 ## Step 3: Install kit files deterministically
 
@@ -43,7 +51,9 @@ Run `init-repo.sh` from `eng-playbook` with the matching flags (never copy or ha
 /path/to/eng-playbook/scripts/init-repo.sh --subdir apps/<app-name> .
 ```
 
-Add `--with-ci` and/or `--with-pr-lint --pr-sections "<A>,<B>"` **only** if the user picked Option 3 in Step 2. Add `--skills-dir .claude/skills` if chosen.
+Pass `--pr-sections "<A>,<B>"` for custom required headings in local and CI checks. Add `--with-ci` and/or `--with-pr-lint` only for the requested workflows. Add `--skills-dir .claude/skills` if chosen. Pass `--skip-codeowners` when the user skips ownership.
+
+For JS/TS, pass `--js-checks all` or the exact comma-separated subset, such as `--js-checks no-new-suppressions,no-disabled-tests`. Omit the flag to skip activation. Verify that the `rules` array in the scoped, repository-owned `.eng-playbook-js-checks.json` matches the selection when enabled. Plain `--update` preserves it.
 
 ## Step 4A: Brownfield repo (existing code & history)
 
@@ -51,10 +61,10 @@ Add `--with-ci` and/or `--with-pr-lint --pr-sections "<A>,<B>"` **only** if the 
 2. **Draft a lean `<scope>AGENTS.md` (<40 lines, zero folder map):**
    - 1-line summary of what the app does and its stack.
    - Real non-obvious commands (zero `<fill in>` placeholders).
-   - **Rule Table** listing what CI, types, lints, or `ratchet.baseline` actually enforce today.
+   - **Rule Table** listing active checks and where they run, including selected JS/TS rules.
    - **Non-Obvious Gotchas** (2 to 4 bullets max, extracted from code/README/git history; delete the section if empty). Never include a discoverable folder map or restate `package.json`.
    - Reconcile any existing `CLAUDE.md` that does not import `@AGENTS.md`.
-3. **Propose initial ratchets (concrete draft, not a quiz):** From your Step 1 scan of git history and source, propose 1 to 3 high-signal `ratchet.baseline` rules with today's exact counts (or 0 if none stand out).
+3. **Propose initial ratchets (concrete draft, not a quiz):** From your Step 1 scan of git history and source, propose 1 to 3 high-signal `ratchet.baseline` rules with today's exact counts (or 0 if none stand out). Skip rules the user already selected or declined.
 4. **Quick human review:** Show the drafted `AGENTS.md` and proposed ratchets (if any) in one short message and ask if anything should be added, removed, or tweaked.
 
 ## Step 4B: Greenfield repo (brand new)
@@ -71,7 +81,8 @@ Add `--with-ci` and/or `--with-pr-lint --pr-sections "<A>,<B>"` **only** if the 
 3. Confirm no `<fill in>` or `TODO` stubs remain in `AGENTS.md` or `scripts/check`.
 4. **Run `./<scope>scripts/check`** locally and prove it exits `0`. Fix any wiring error before handing off.
 5. **Commit messages (opt-in only):** Agents already default to Conventional Commits (`type(scope): subject`) unless `.commitlintrc*` specifies another format. Only add commit-message enforcement (`commitlint` / `commit-msg` hook) if the repo explicitly opts in.
-6. Confirm `.eng-playbook-version` and `.eng-playbook-manifest` exist in `<scope>` and no temporary setup files were left behind.
+6. Run `init-repo.sh --verify` with the same target and scope. Confirm no temporary setup files were left behind.
+7. **When JS/TS checks are enabled**, confirm the scoped `scripts/check` actually invokes the managed `scripts/ratchet.sh`. Include the settings and check files in the agreed ownership scope. Provide Node 20+, npm and full Git history locally and in any chosen check workflow. Supply `JS_CHECKS_BASE` in CI using the PR base or the previous push SHA. On GitHub PRs a fetched `GITHUB_BASE_REF` also works. In a disposable copy, confirm each selected rule rejects a new violation for the right reason and accepts a valid change alongside unchanged legacy findings. Record what ran locally and in CI separately.
 
 ## Step 6: Optional live verification offer
 

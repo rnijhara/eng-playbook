@@ -14,7 +14,7 @@ Keep this table short. Move repeated prose rules into architecture, types, lints
 | Rule | Enforced by |
 | :--- | :--- |
 | No increase in legacy anti-patterns | `./scripts/ratchet.sh` + `ratchet.baseline` |
-| Local and CI run the same check | `./scripts/check` |
+| Local verification and opted-in CI | `./scripts/check` |
 
 ## Non-Obvious Gotchas
 

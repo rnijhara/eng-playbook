@@ -4,6 +4,8 @@
 /ratchet.baseline           @org/eng-leads
 /scripts/check              @org/eng-leads
 /scripts/ratchet.sh         @org/eng-leads
+/.eng-playbook-js-checks.json @org/eng-leads
+/scripts/js-checks/           @org/eng-leads
 /scripts/pr-lint.py         @org/eng-leads
 /.github/workflows/         @org/eng-leads
 /.github/CODEOWNERS         @org/eng-leads

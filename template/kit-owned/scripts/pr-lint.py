@@ -4,6 +4,7 @@
 
 import argparse
 import os
+from pathlib import Path
 import re
 import sys
 
@@ -70,12 +71,17 @@ def parse_section_list(raw: str | None) -> tuple[str, ...]:
     return parts or DEFAULT_SECTIONS
 
 
+def installed_sections() -> str:
+    config = Path(__file__).resolve().parent.parent / ".eng-playbook-pr-sections"
+    return config.read_text(encoding="utf-8").strip() if config.is_file() else ""
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Validate required PR description sections.")
     parser.add_argument("file", nargs="?", default=None, help="Path to PR body file, or '-' for stdin")
     parser.add_argument(
         "--sections",
-        default=os.environ.get("PR_LINT_SECTIONS", ""),
+        default=os.environ.get("PR_LINT_SECTIONS"),
         help="Comma-separated list of required H2 section names (default: 'Why,Verification')",
     )
     args = parser.parse_args()
@@ -88,7 +94,7 @@ def main() -> int:
     else:
         body = sys.stdin.read()
 
-    required = parse_section_list(args.sections)
+    required = parse_section_list(args.sections or installed_sections())
     errors = validate_pr_body(body, required)
     if errors:
         print("PR body check failed:", file=sys.stderr)

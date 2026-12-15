@@ -26,6 +26,11 @@ EOF
   exit 0
 fi
 
+if [[ -f .eng-playbook-js-checks.json ]] ||
+   { [[ -f .eng-playbook-manifest ]] && grep -Eq '(^|/)scripts/js-checks/run\.cjs$' .eng-playbook-manifest; }; then
+  node scripts/js-checks/run.cjs
+fi
+
 if [[ ! -f "$BASELINE_FILE" ]]; then
   echo "ratchet: no $BASELINE_FILE found, skipping."
   exit 0
@@ -101,7 +106,7 @@ for line_no, raw in enumerate(lines, 1):
     globs = [g.strip() for g in glob_pat.split(",") if g.strip()]
 
     for fpath in all_files:
-        if fpath == str(baseline_path) or fpath.startswith(".agents/skills/") or fpath.startswith("scripts/ratchet"):
+        if fpath == str(baseline_path) or fpath.startswith(".agents/skills/") or fpath.startswith(("scripts/ratchet", "scripts/js-checks/")):
             continue
         if globs and not any(fnmatch.fnmatch(fpath, g) for g in globs):
             continue
