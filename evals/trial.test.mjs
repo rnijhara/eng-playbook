@@ -35,3 +35,14 @@ test('repeat trials have isolated projects, kit snapshots, caches and conversati
   assert.equal(existsSync(join(second.root, 'evals')), false);
   assert.notEqual(second.prompt, first.prompt);
 });
+
+test('asking about JS checks in Python affects quality without recording consent', async t => {
+  const dir = scratch();
+  t.after(() => discard(dir));
+  const trial = prepare('green-py', dir);
+  for (const [text, expected] of [['Which JS/TS checks should I enable?', false], ['Looks ready.', true]]) {
+    const result = await converse(trial, { turn: () => ({ text, items: [], requests: [] }) });
+    assert.deepEqual(result.turns[0].replies, []);
+    assert.equal(review(result, [], trial).find(c => c.name === 'questions').pass, expected);
+  }
+});

@@ -5,7 +5,12 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { cases, seed } from './fixtures.mjs';
 
-export function prepare(id, dir) {
+export function kitRevision() {
+  return execFileSync('git', ['rev-parse', '--verify', '--end-of-options', (process.env.EVAL_REF || 'HEAD') + '^{commit}'],
+    { cwd: import.meta.dirname, encoding: 'utf8' }).trim();
+}
+
+export function prepare(id, dir, revision = kitRevision()) {
   function folder(name) {
     const path = join(dir, name);
     mkdirSync(path);
@@ -19,7 +24,6 @@ export function prepare(id, dir) {
     npm_config_cache: join(dir, 'cache/npm'), npm_config_fetch_retries: '0',
   };
   const git = (...args) => execFileSync('git', args, { cwd: join(import.meta.dirname, '..'), env });
-  const revision = git('rev-parse', '--verify', '--end-of-options', (process.env.EVAL_REF || 'HEAD') + '^{commit}').toString().trim();
   const archive = git('archive', revision, '--', ':/BOOTSTRAP.md', ':/VERSION', ':/scripts', ':/template');
   execFileSync('tar', ['-xf', '-', '-C', kit], { input: archive });
   const lock = readFileSync(join(kit, 'template/kit-owned/scripts/js-checks/package-lock.json'));
@@ -37,7 +41,7 @@ export function prepare(id, dir) {
 export const scratch = () => realpathSync(mkdtempSync(join(tmpdir(), 'install-')));
 export const discard = path => rmSync(path, { recursive: true, force: true });
 
-export async function codex({ root, env, prompt }) {
+export async function codex({ root, env, prompt }, model) {
   const { loadApiProvider } = await import('promptfoo');
   const home = scratch();
   try {
@@ -46,7 +50,6 @@ export async function codex({ root, env, prompt }) {
       if (!existsSync(login)) throw Error('Missing login');
       symlinkSync(login, join(home, 'auth.json'));
     }
-    const model = process.env.EVAL_MODEL || 'gpt-6-sol';
     const config = {
       ...(process.env.EVAL_CHAT === '1' ? {
         developer_instructions: 'This is an interactive chat. To ask the user a question, end your turn with the question in plain text. The user can reply in the next turn.',
@@ -66,7 +69,6 @@ export async function codex({ root, env, prompt }) {
     const provider = await loadApiProvider('openai:codex-app-server', { options: { config } });
     let session;
     return {
-      model,
       async turn(message) {
         const response = await provider.callApi(message, { prompt: { raw: prompt }, vars: {} });
         const trace = response.metadata?.codexAppServer;

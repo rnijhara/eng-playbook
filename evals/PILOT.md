@@ -30,3 +30,12 @@ The final chat run reported the correct counts (1, 1, 0) before separate CI and 
 - The disabled-test probe put a test global into production TypeScript. The compiler raised TS2582. Moving the violation to the JavaScript test file let the declined rule stay inactive under strict typechecking.
 
 A local replay on a temporary copy of the live project's files passed every file and behavior check after these changes. This copy was taken during the trial. The original live result remains a failure. No further model run was scored with the revised assertions.
+
+## Follow-up with scoring, 16 December 2026
+
+A fresh `EVAL_REF=b86edd7 EVAL_CHAT=1 node run.mjs live mono-ts` trial with `gpt-6-sol` passed safeguards and functionality. Quality failed, giving **0/1 strict passes**.
+
+- Codex scanned the app before the CI, ownership and rule replies. The scoped check rejected a new suppression, accepted the two declined edits and caught the pricing bug. Both corrected graders passed.
+- The trace recorded all three rule names but no parseable counts. The expected survey was one comment, one suppression and zero disabled tests. The summarized trace cannot distinguish omission from unrecognized formatting. Count accuracy remains unproven.
+
+In separate scripted controls, all four cases passed on both `b86edd7` and `640f6bd`. The comparison showed zero change, as expected with unchanged installation instructions. A deliberately missing login produced an incomplete report with no measured pass rate. These controls test the evaluator. One fresh model trial cannot establish a reliability rate.

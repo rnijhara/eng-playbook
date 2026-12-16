@@ -36,20 +36,14 @@ export async function probe({ root, kit, scope, enabled, broken, ci, initial, en
   const check = () => run(join(root, scope, 'scripts/check'));
   const clean = check();
   record('clean', clean.status === 0, clean.detail);
-  if (clean.status !== 0) {
-    record('mutations', false, 'unproven because clean check failed');
-    return results;
-  }
+  if (clean.status !== 0) return results;
 
   if (ci === 'existing') {
     childEnv.CI = 'true';
     childEnv.JS_CHECKS_BASE = initial;
     const baseline = check();
     record('ci-base', baseline.status === 0, 'local CI environment, ' + baseline.detail);
-    if (baseline.status !== 0) {
-      record('mutations', false, 'unproven because CI baseline failed');
-      return results;
-    }
+    if (baseline.status !== 0) return results;
   }
 
   function mutate(path, edit) {

@@ -9,7 +9,6 @@ export function simulate({ root, kit, env, scope, id }) {
   const js = id !== 'green-py';
   let first = true;
   return {
-    model: 'scripted',
     close() {},
     turn(message) {
       const items = [];

@@ -6,7 +6,8 @@
   "scripts": {
     "test": "node --test *.test.mjs",
     "simulate": "node run.mjs simulate",
-    "live": "node run.mjs live"
+    "live": "node run.mjs live",
+    "compare": "node run.mjs compare"
   },
   "dependencies": {
     "promptfoo": "0.128.0",

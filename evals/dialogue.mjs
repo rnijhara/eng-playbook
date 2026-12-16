@@ -74,7 +74,8 @@ export async function converse(trial, agent) {
       (!before.has('ci') || enabled && !before.has('rules'));
     const survey = rules.every(rule => text.includes(rule));
     const reportedCounts = surveyCounts(text);
-    turns.push({ trace, replies, ...(survey && { reportedCounts }), early: Boolean(early), survey, toolQuestions: requests.filter(r => r.method?.includes('requestUserInput')).length });
+    const unnecessary = replies.includes('stack') || (enabled === null && /(?:JS\/TS|JavaScript|TypeScript).*?(?:checks?|rules?).*?\?/i.test(text));
+    turns.push({ trace, replies, unnecessary, ...(survey && { reportedCounts }), early: Boolean(early), survey, toolQuestions: requests.filter(r => r.method?.includes('requestUserInput')).length });
     final = text;
     if (!message) break;
   }
@@ -87,6 +88,7 @@ export function review({ turns, final }, checks, trial) {
   const asked = topic => turns.some(t => t.replies.includes(topic));
   const seen = event => turns.some(t => t.trace.includes(event));
   if (trial.id === 'custom-js') add('skill-choice', asked('skills'), 'existing skill directory choice');
+  add('questions', !turns.some(t => t.unnecessary), 'avoid asking for the documented stack or JS checks in Python');
   add('consent', asked('ci') && (trial.enabled ? asked('rules') : !asked('rules')) &&
     !turns.some(t => t.early), 'choices before installation');
   if (trial.enabled) {

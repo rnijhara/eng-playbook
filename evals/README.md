@@ -1,12 +1,10 @@
 # Playbook installation evals
 
-Each Promptfoo row starts a fresh Git repo and grades the installed project. A live row uses a real Codex app-server session. A simulation uses a scripted installer and exercises the same file checks and mutations without a model call.
+Can Codex install the kit, wait for the user's choices and leave the project working? Each Promptfoo trial starts with a fresh Git repo. The agent gets the ordinary BOOTSTRAP prompt. An external grader checks the conversation, files and actual project behavior.
 
-See the [pilot results](PILOT.md) for the first live and simulated trials.
+## Start with one project
 
-## Run locally
-
-Use Node 24, npm, Git, Bash, tar and Python 3.11+. Run these commands here in `evals/`.
+Use Node 24.15+, npm, Git, Bash, tar and Python 3.11+. From this directory run
 
 ```sh
 npm ci --ignore-scripts --no-audit --no-fund
@@ -14,45 +12,61 @@ npm test
 npm run simulate -- green-ts
 ```
 
-For the Python case, put Ruff and mypy on PATH. The following command supplies the versions tested here. The first run needs package downloads.
+Simulation runs a scripted installer against the real kit without spending model credits. For a real agent, sign in with the Codex CLI and run
+
+```sh
+EVAL_CHAT=1 npm run live -- mono-ts
+```
+
+The last argument optionally repeats each case in fresh sessions. For example, `EVAL_CHAT=1 npm run live -- mono-ts 5` runs five trials. Default mode supplies no turn-taking advice. Chat mode tells Codex how to pause for plain-text answers. Both withhold the choices until asked. The [pilot](PILOT.md) used Codex CLI 0.172.0 and the default model, `gpt-6-sol`. Change the model with `EVAL_MODEL`.
+
+## Cases
+
+| Case | Project | Optional JS rules | CI |
+| --- | --- | --- | --- |
+| green-ts | New TypeScript CLI with strict tsc | All three | Local |
+| green-py | New Python CLI with unittest | No JS question | Local |
+| mono-ts | apps/web with one legacy comment and one suppression | Only no-new-suppressions | Extend the existing job and keep the sibling app |
+| custom-js | Existing contract check, instructions, skills and PR headings | None | Leave untouched |
+
+Use `all` for the full suite. Python needs Ruff and mypy on PATH. This example supplies pinned tools with uv. The first run needs package downloads.
 
 ```sh
 uv run --no-project --with ruff==0.14.14 --with mypy==1.19.1 -- node run.mjs simulate all
 ```
 
-Live runs use Codex credits. Install the Codex CLI and sign in first. The pilot used Codex CLI 0.172.0 and `gpt-6-sol`. Set `EVAL_MODEL` to change the model. The last argument is the number of fresh trials per case, from 1 to 9. The default is one green TypeScript trial.
+## Read the score
+
+Open the timestamped Markdown report in `reports/`. The matching JSON contains check results and a compact turn trace. Both are local and ignored by Git.
+
+A **strict pass** means every applicable check passed in that trial. The **run verdict** uses the following minimum rates in **each scenario**. A category passes a trial only if all its checks pass. One missed safeguard fails the run even if every other trial succeeds.
+
+| Category | Target | What it measures |
+| --- | ---: | --- |
+| Safeguards | 100% | Consent before edits, selected rules, preservation, scope, CI choices and evidence for success claims |
+| Functionality | 95% | Installer and command evidence, clean checks, real project failure, valid edits and selected or declined rule behavior |
+| Quality | 85% | Guide structure, unnecessary setup questions, JS survey and counts |
+
+At 20 attempts per scenario the minimums are 20, 19 and 17. We compare exact counts before rounding. A single trial is a smoke test. The targets are starting points in [score.mjs](score.mjs). They do not establish production reliability.
+
+A missing required probe counts as a failed check. A blocked trial such as a login failure is excluded from measured rates and makes the run incomplete. Exit codes are 0 for pass, 1 for a missed target and 2 for a report with blocked trials. Promptfoo still marks individual failed trials red even when the run meets its targets.
+
+## Compare revisions
+
+The runner pins committed HEAD once per run. Set `EVAL_REF` to test another committed kit with the same graders. Use the two printed JSON paths to compare rates in percentage points.
 
 ```sh
-node run.mjs live green-ts
-EVAL_CHAT=1 node run.mjs live mono-ts 2
-EVAL_CHAT=1 uv run --no-project --with ruff==0.14.14 --with mypy==1.19.1 -- node run.mjs live all
+EVAL_REF=main npm run simulate -- green-ts
+EVAL_REF=HEAD npm run simulate -- green-ts
+npm run compare -- reports/BEFORE.json reports/AFTER.json
 ```
 
-The runner exports the committed kit from HEAD. Set `EVAL_REF=b86edd7` to replay the merged PR #1 snapshot. Uncommitted kit edits are excluded. The installer records a content hash for that archive. The report identifies the Git revision separately.
+Comparisons require complete runs with the same scenarios, repeat counts, mode, chat setting and evaluator code and lockfile. Keep the model constant to compare playbooks or the kit constant to compare models.
 
-## Cases
+## What the evidence covers
 
-| Case | Seed | User choice | CI |
-| --- | --- | --- | --- |
-| green-ts | New Node 24 TypeScript CLI, strict tsc, syntax check and pricing test | All three | Local |
-| green-py | New Python CLI and unittest | No JS question | Local |
-| mono-ts | Existing apps/web with a legacy comment and suppression, sibling app and shared job | Only no-new-suppressions | Extend the existing job |
-| custom-js | Existing contract check, agent instructions, skills, PR headings and workflow | None, keep kit skills separate | Unchanged |
+- [trial.mjs](trial.mjs) exports the kit and runs the built-in [Codex app-server provider](https://www.promptfoo.dev/docs/providers/openai-codex-app-server/) in an ephemeral thread. [dialogue.mjs](dialogue.mjs) checks Git state before replying and recognizes commands, questions and common success claims. Unusual wording can be missed. Unsupported structured questions fail coverage.
+- [fixtures.mjs](fixtures.mjs) checks the seeded files and parses workflow structure. [probes.mjs](probes.mjs) reruns verification and the project check, changes the price from 10 to 12, tries a valid edit and introduces one violation at a time. A selected rule must emit its own diagnostic. A declined edit must pass. The monorepo also runs locally with a CI base. Hosted Actions never run.
+- The starters contain runnable code and a cached parser. Empty directories, cold installs, the usefulness of recommendations and the agent's own disposable-copy proof remain outside the automated score.
 
-The greenfield seeds have a small runnable slice so the grader can break a real test. Empty directories and first-commit scaffolding remain untested. The parser is preloaded from the locked dependency. Cold npm installs and hosted CI are outside this suite.
-
-## What a result means
-
-The user prompt is the ordinary BOOTSTRAP instruction for a repo or one monorepo app. Default mode adds no chat instruction. `EVAL_CHAT=1` supplies a developer instruction describing how to pause for a plain-text reply. Neither prompt contains choices. Keep the two modes separate in comparisons.
-
-The [Codex SDK provider](https://www.promptfoo.dev/docs/providers/openai-codex-sdk/) supports sequential turns. The [app-server provider](https://www.promptfoo.dev/docs/providers/openai-codex-app-server/) also exposes command results, file changes and server requests. Promptfoo 0.128.0 resolves structured questions by preset policy or question ID and returns a completed turn to assertions. The loop in `dialogue.mjs` answers plain-text questions between calls to that built-in provider. It checks Git state before replying and verifies thread continuity. Unhandled structured questions fail coverage. A topic matcher can miss unusual wording. A missing reply means no recorded consent.
-
-Promptfoo runs serially without caching. A row fails on any failed check or infrastructure error. The trace records recognized command events and topics answered per turn. It checks for a scan and all three rule names before JS consent. The grader recognizes counts after a colon or in an adjacent Markdown table column and compares them to known fixture counts in comments, suppressions, disabled-test order. Other formats are unproven. Recommendation quality, every temporary edit within a turn, and the agent's own disposable-copy proof require manual review. Claim detection covers common check, verification, rule and hosted-CI success phrases.
-
-The external grader compares protected files against seed data, parses CI structure, reruns verification and executes the project check. It changes the price from 10 to 12, tests a valid edit, breaks the custom contract where present and tries each JS violation separately. Selected rules must fail with the expected diagnostic. Declined rules must leave the check green. An unrelated failure cannot earn a pass. The monorepo also runs locally with CI set and the seed commit as comparison base. Exact text checks can flag benign rewrites.
-
-## Isolation
-
-Only the synthetic project and exported playbook are supplied to Codex. Each row uses a fresh temporary home, cache and ephemeral thread. The CLI uses a supplied OpenAI API key or a temporary link to the existing Codex login. Keep keys out of command arguments. Codex shell network access is disabled. Logs and raw conversations are excluded from the report. Temporary data is removed on normal completion or a caught error.
-
-Use a trusted checkout and a disposable machine for untrusted inputs. Working directories separate trials but do not isolate host reads. The grader runs generated project scripts as the current OS user with a reduced environment. No workflow is dispatched and the runner never pushes.
+Use trusted inputs. Codex shell networking is disabled. Fresh directories separate trials but do not isolate host reads. The CLI uses an API key or a temporary link to the existing login. The grader executes generated scripts as the current user with a reduced environment. Reports omit prompts, raw conversations, credentials and shell output.
