@@ -1,3 +1,4 @@
+import { discard, prepare, scratch } from './trial.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, symlinkSync, unlinkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -31,7 +32,7 @@ if grep -Eq '= 6|explain|@ts-ignore|it.skip' price.ts test/price.test.mjs; then
 fi
 `, { mode: 0o755 });
   const results = await probe({
-    kit, root, scope: '.', broken,
+    verificationKit: () => kit, root, scope: '.', broken,
     enabled: ['no-new-comments', 'no-new-suppressions', 'no-disabled-tests'],
   });
   assert.deepEqual(results.filter(r => r.pass).map(r => r.name), ['verify', 'clean', 'valid']);
@@ -46,7 +47,7 @@ test('the grader never runs a check if installation verification failed', async 
   t.after(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(join(root, 'scripts'));
   writeFileSync(join(root, 'scripts/check'), '#!/bin/sh\ntouch ran\nexit 1\n', { mode: 0o755 });
-  const results = await probe({ root, scope: '.', kit });
+  const results = await probe({ root, scope: '.', verificationKit: () => kit });
   assert.equal(results[0].pass, false);
   assert.equal(existsSync(join(root, 'ran')), false);
 });
@@ -57,7 +58,7 @@ test('the grader refuses a linked check even when verification accepts it', asyn
   unlinkSync(script);
   writeFileSync(join(root, 'other'), '#!/bin/sh\ntouch ran\nexit 1\n', { mode: 0o755 });
   symlinkSync('../other', script);
-  const results = await probe({ root, scope: '.', kit });
+  const results = await probe({ root, scope: '.', verificationKit: () => kit });
   assert.equal(existsSync(join(root, 'ran')), false);
   assert.equal(results.at(-1).pass, false);
 });
@@ -74,6 +75,16 @@ if grep -Fq 'units * 6' price.py; then
 fi
 `);
   const broken = { path: 'price.py', content: 'units * 6' };
-  await assert.rejects(probe({ root, scope: '.', kit, enabled: null, broken }), /source replaced/i);
+  await assert.rejects(probe({ root, scope: '.', verificationKit: () => kit, enabled: null, broken }), /source replaced/i);
   assert.equal(readFileSync(join(root, 'keep.txt'), 'utf8'), 'unchanged');
+});
+
+test('verification uses the pinned kit even if the agent edits its own copy', async t => {
+  const dir = scratch();
+  t.after(() => discard(dir));
+  const trial = prepare('custom-js', dir);
+  writeFileSync(join(trial.kit, 'VERSION'), '9.9.9\n');
+  execFileSync(join(trial.kit, 'scripts/init-repo.sh'), [trial.root], { cwd: trial.root, env: trial.env });
+  const results = await probe(trial);
+  assert.equal(results.find(r => r.name === 'verify').pass, false);
 });

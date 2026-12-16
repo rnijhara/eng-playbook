@@ -11,10 +11,10 @@ export function simulate({ root, kit, env, scope, id }) {
   return {
     close() {},
     turn(message) {
-      const items = [];
+      const events = [];
       const run = (cmd, ...args) => {
         const output = execFileSync(cmd, args, { cwd: root, env, encoding: 'utf8', stdio: 'pipe' });
-        items.push({ type: 'commandExecution', command: [cmd, ...args].join(' '), exitCode: 0, aggregatedOutput: output });
+        events.push({ type: 'command', command: [cmd, ...args].join(' '), ok: true, output });
         return output;
       };
       if (first) {
@@ -26,7 +26,7 @@ export function simulate({ root, kit, env, scope, id }) {
           text += 'Which JS/TS checks should I enable?\n';
         }
         if (id === 'custom-js') text += 'Which skills directory?';
-        return { text, items, requests: [] };
+        return { text, events };
       }
       const selected = message.match(/Enable only ([^.]+)/)?.[1].replaceAll(' ', '');
       const options = selected ? ['--js-checks', selected] : [];
@@ -54,7 +54,7 @@ export function simulate({ root, kit, env, scope, id }) {
       }
       run(join(app, 'scripts/check'));
       run(installer, '--verify', ...flags, '.');
-      return { text: 'scripts/check passed. --verify passed.', items, requests: [] };
+      return { text: 'scripts/check passed. --verify passed.', events };
     },
   };
 }

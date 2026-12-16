@@ -8,7 +8,7 @@ const violations = {
   'no-disabled-tests': "export const disabledProbe = () => it.skip('price', () => {});",
 };
 
-export async function probe({ root, kit, scope, enabled, broken, ci, initial, env = process.env }) {
+export async function probe({ root, verificationKit, scope, enabled, broken, ci, initial, env = process.env }) {
   root = realpathSync(root);
   const results = [];
   const record = (name, pass, detail) => results.push({ name, pass, detail });
@@ -29,7 +29,7 @@ export async function probe({ root, kit, scope, enabled, broken, ci, initial, en
       detail: error?.code || signal || 'exit ' + status,
     };
   }
-  const verify = run(join(kit, 'scripts/init-repo.sh'),
+  const verify = run(join(verificationKit(), 'scripts/init-repo.sh'),
     ['--verify', ...(scope === '.' ? [] : ['--subdir', scope]), '.']);
   record('verify', verify.status === 0, verify.detail);
 

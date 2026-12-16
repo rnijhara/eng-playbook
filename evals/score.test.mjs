@@ -10,7 +10,7 @@ function trial(id, failures = []) {
 }
 
 function run(...rows) {
-  return summarize({ mode: 'live', chat: true, revision: 'abc123', suite: 'abc', model: 'codex' },
+  return summarize({ mode: 'live', chat: true, revision: 'abc123', suite: 'abc', provider: 'test-agent', model: 'example' },
     rows.map((row, i) => ({ ...row, trial: i + 1, ...(row.error ? {} : grade(row.id, row.checks)) })));
 }
 
@@ -90,6 +90,6 @@ test('unverified evidence stays visible and cannot be accepted or compared as a 
 
 test('an unpinned live report must not imply the requested model is known', () => {
   const result = { ...run(trial('mono-ts')), model: null };
-  assert.match(render(result), /Codex default/);
-  assert.match(compare(result, result), /Codex default/);
+  assert.match(render(result), /test-agent default/);
+  assert.match(compare(result, result), /test-agent default/);
 });

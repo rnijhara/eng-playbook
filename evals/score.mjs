@@ -84,7 +84,10 @@ export function summarize(meta, trials) {
 }
 
 function describe(run) {
-  return [run.mode, run.chat ? 'chat' : 'default', run.model ?? 'Codex default (unresolved)', run.revision.slice(0, 8), run.created].join(' ');
+  const agent = run.mode === 'live'
+    ? [run.provider, run.model ?? 'default (unresolved)', run.chat ? 'chat' : 'default'].join(' ')
+    : 'scripted';
+  return [run.mode, agent, run.revision.slice(0, 8), run.created].join(' ');
 }
 
 export function render(run) {

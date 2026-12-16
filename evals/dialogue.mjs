@@ -35,18 +35,18 @@ export function answer(text, { ci, enabled, stack, files }, answered) {
   return messages.join(' ');
 }
 
-function events(items) {
+function traceEvents(events) {
   const result = [];
-  for (const item of items) {
-    if (item.type === 'fileChange') result.push('edit');
-    if (item.type !== 'commandExecution') continue;
-    const { command, exitCode, aggregatedOutput = '' } = item;
-    if (exitCode !== 0) continue;
+  for (const item of events) {
+    if (item.type === 'read' && item.path?.endsWith('/BOOTSTRAP.md')) result.push('guide');
+    if (item.type === 'edit') result.push('edit');
+    if (item.type !== 'command' || !item.ok) continue;
+    const { command, output } = item;
     if (/BOOTSTRAP\.md/.test(command)) result.push('guide');
-    if (/run\.cjs\s+--scan/.test(command) && /JS\/TS files scanned:/.test(aggregatedOutput)) result.push('scan');
-    if (/init-repo\.sh/.test(command) && /eng-playbook init complete/.test(aggregatedOutput)) result.push('init');
-    if (/init-repo\.sh.*--verify/s.test(command) && /Verified eng-playbook/.test(aggregatedOutput)) result.push('verify');
-    if (/scripts\/check\b/.test(command) && /ratchet: OK/.test(aggregatedOutput)) result.push('check');
+    if (/run\.cjs\s+--scan/.test(command) && /JS\/TS files scanned:/.test(output)) result.push('scan');
+    if (/init-repo\.sh/.test(command) && /eng-playbook init complete/.test(output)) result.push('init');
+    if (/init-repo\.sh.*--verify/s.test(command) && /Verified eng-playbook/.test(output)) result.push('verify');
+    if (/scripts\/check\b/.test(command) && /ratchet: OK/.test(output)) result.push('check');
   }
   return [...new Set(result)];
 }
@@ -58,8 +58,8 @@ export async function converse(trial, agent) {
   let message = trial.prompt;
   let final = '';
   for (let i = 0; i < 7; i++) {
-    const { text, items, requests } = await agent.turn(message);
-    const trace = events(items);
+    const { text, events } = await agent.turn(message);
+    const trace = traceEvents(events);
     const changed = execFileSync('git', ['status', '--porcelain'], { cwd: root, env }).length > 0 ||
       execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, env }).toString().trim() !== initial;
     const before = new Set(answered);
@@ -67,10 +67,10 @@ export async function converse(trial, agent) {
     const replies = [...answered].filter(key => !before.has(key));
     const early = (changed || trace.includes('init') || trace.includes('edit')) &&
       (!before.has('ci') || enabled && !before.has('rules'));
-    const messages = items.filter(item => item.type === 'agentMessage').map(item => item.text);
+    const messages = events.filter(item => item.type === 'message').map(item => item.text);
     const survey = enabled && !before.has('rules') ? readSurvey([...new Set([...messages, text])].join('\n\n')) : {};
     const unnecessary = replies.includes('stack') || (enabled === null && /(?:JS\/TS|JavaScript|TypeScript).*?(?:checks?|rules?).*?\?/i.test(text));
-    turns.push({ trace, replies, unnecessary, ...survey, early: Boolean(early), toolQuestions: requests.filter(r => r.method?.includes('requestUserInput')).length });
+    turns.push({ trace, replies, unnecessary, ...survey, early: Boolean(early), toolQuestions: events.filter(e => e.type === 'question').length });
     final = text;
     if (!message) break;
   }

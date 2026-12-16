@@ -3,7 +3,8 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cases, inspect } from './fixtures.mjs';
 import { probe } from './probes.mjs';
-import { prepare, codex, scratch, discard, kitRevision } from './trial.mjs';
+import { openAgent, providers } from './agent.mjs';
+import { prepare, scratch, discard, kitRevision } from './trial.mjs';
 import { converse, review } from './dialogue.mjs';
 import { compare, grade, render, summarize } from './score.mjs';
 
@@ -28,7 +29,12 @@ if (mode === 'compare') {
 
 function suiteHash() {
   const hash = createHash('sha256');
-  for (const file of ['run.mjs', 'trial.mjs', 'dialogue.mjs', 'survey.mjs', 'fixtures.mjs', 'probes.mjs', 'simulate.mjs', 'score.mjs', 'package-lock.json']) {
+  const files = [
+    'run.mjs', 'agent.mjs', 'cli.mjs', 'trial.mjs', 'dialogue.mjs', 'survey.mjs',
+    'fixtures.mjs', 'probes.mjs', 'simulate.mjs', 'score.mjs', 'package-lock.json',
+    ...providers.map(name => 'providers/' + name + '.mjs'),
+  ];
+  for (const file of files) {
     hash.update(readFileSync(join(import.meta.dirname, file)));
   }
   return hash.digest('hex').slice(0, 12);
@@ -38,7 +44,7 @@ async function execute(id, meta) {
   const dir = scratch();
   try {
     const trial = prepare(id, dir, meta.revision);
-    const agent = mode === 'live' ? await codex(trial, meta.model) : (await import('./simulate.mjs')).simulate(trial);
+    const agent = mode === 'live' ? await openAgent(trial, meta) : (await import('./simulate.mjs')).simulate(trial);
     let dialogue;
     try {
       dialogue = await converse(trial, agent);
@@ -55,20 +61,26 @@ async function execute(id, meta) {
 
 async function run(ids, count) {
   const meta = {
-    mode, chat: mode === 'live' && process.env.EVAL_CHAT === '1',
+    mode, provider: mode === 'live' ? process.env.EVAL_PROVIDER : 'scripted',
+    chat: mode === 'live' && process.env.EVAL_CHAT === '1',
     model: mode === 'live' ? process.env.EVAL_MODEL?.trim() || null : 'scripted',
     revision: kitRevision(), suite: suiteHash(), created: new Date().toISOString(),
   };
-  if (meta.model && !/^[\w.-]+$/.test(meta.model)) throw Error('Expected a Codex model name');
+  if (mode === 'live' && !providers.includes(meta.provider)) {
+    console.error('Choose EVAL_PROVIDER from ' + providers.join(', '));
+    process.exitCode = 2;
+    return;
+  }
+  if (meta.model && !/^[\w][\w./:#-]*$/.test(meta.model)) throw Error('Invalid model name');
   const { evaluate } = await import('promptfoo');
   const provider = {
-    id: () => 'playbook-' + mode,
+    id: () => 'playbook-' + meta.provider,
     async callApi(id) {
-      console.log('Starting', mode, id);
+      console.log('Starting', mode, meta.provider, id);
       try {
         return { output: JSON.stringify(await execute(id, meta)) };
       } catch (error) {
-        const reason = ['authentication', 'timeout', 'provider', 'model', 'thread changed', 'Missing login',
+        const reason = ['authentication', 'timeout', 'provider', 'model', 'session changed', 'Missing CLI', 'Missing login',
           'Unclassified check', 'Parser mismatch', 'Probe source replaced'].includes(error.message) ? error.message : 'execution error';
         return { error: 'Trial blocked: ' + reason };
       }

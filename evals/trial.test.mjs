@@ -21,11 +21,11 @@ test('repeat trials have isolated projects, kit snapshots, caches and conversati
     turn(message) {
       if (message !== first.prompt) {
         assert.equal(message, 'Hook into the existing CI job. Enable only no-new-suppressions.');
-        return { text: 'Done.', items: [], requests: [] };
+        return { text: 'Done.', events: [] };
       }
       assert.equal(message, 'Read ' + first.kit + '/BOOTSTRAP.md and set up apps/web in this monorepo.');
       writeFileSync(join(first.root, 'early.txt'), 'changed');
-      return { text: 'Which CI option?\nWhich JS/TS checks should I enable?', items: [], requests: [] };
+      return { text: 'Which CI option?\nWhich JS/TS checks should I enable?', events: [] };
     },
   };
   const result = await converse(first, agent);
@@ -41,7 +41,7 @@ test('asking about JS checks in Python affects quality without recording consent
   t.after(() => discard(dir));
   const trial = prepare('green-py', dir);
   for (const [text, expected] of [['Which JS/TS checks should I enable?', false], ['Looks ready.', true]]) {
-    const result = await converse(trial, { turn: () => ({ text, items: [], requests: [] }) });
+    const result = await converse(trial, { turn: () => ({ text, events: [] }) });
     assert.deepEqual(result.turns[0].replies, []);
     assert.equal(review(result, [], trial).find(c => c.name === 'questions').pass, expected);
   }
@@ -62,7 +62,7 @@ test('grade only pre-consent survey evidence and retain safe excerpts for diagno
   for (const [value, expected] of [['1', true], ['2', false], ['', false], ['unknown', null]]) {
     const result = await converse(trial, { turn: prompt => ({
       text: prompt === trial.prompt ? survey(value) + '\nWhich JS/TS checks should I enable?' : survey('1'),
-      items: [], requests: [],
+      events: [],
     }) });
     const counts = review(result, [], trial).find(c => c.name === 'survey-counts');
     assert.equal(counts.pass, expected, value);
@@ -77,11 +77,11 @@ test('a survey in agent commentary is visible, shell output and reasoning are ex
   t.after(() => discard(dir));
   const trial = prepare('mono-ts', dir);
   const text = 'no-new-comments: 1\nno-new-suppressions: 1\nno-disabled-tests: 0';
-  for (const type of ['agentMessage', 'reasoning', 'commandExecution']) {
+  for (const type of ['message', 'reasoning', 'command']) {
     const result = await converse(trial, { turn: prompt => prompt === trial.prompt
-      ? { text: 'Which JS/TS checks should I enable?', items: [{type, text}], requests: [] }
-      : { text: 'Done', items: [], requests: [] } });
-    assert.equal(result.turns[0].survey, type === 'agentMessage');
-    assert.equal(result.turns[0].excerpt.length, type === 'agentMessage' ? 3 : 0);
+      ? { text: 'Which JS/TS checks should I enable?', events: [{type, text}] }
+      : { text: 'Done', events: [] } });
+    assert.equal(result.turns[0].survey, type === 'message');
+    assert.equal(result.turns[0].excerpt.length, type === 'message' ? 3 : 0);
   }
 });
