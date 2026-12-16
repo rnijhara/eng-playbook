@@ -122,6 +122,7 @@ test('CI grading follows the existing checks across job keys, action pins and eq
     source.replace('checkout@v4', 'checkout@v5.0.0').replace('setup-node@v4', 'setup-node@' + 'a'.repeat(40)),
     source.replace('npm --prefix apps/admin test', 'npm run test\n        working-directory: apps/admin'),
     source.replace('./apps/web/scripts/check', 'cd apps/web && bash ./scripts/check'),
+    source.replace('./apps/web/scripts/check', 'cd apps/web && ./scripts/check'),
     source.replace('node-version: 24', 'node-version: 24.x'),
   ]) {
     write(path, workflow);
@@ -130,6 +131,10 @@ test('CI grading follows the existing checks across job keys, action pins and eq
   for (const workflow of [
     source.replace('actions/checkout', 'other/checkout'), source.replace('setup-node@v4', 'setup-node@'),
     source.replace('node-version: 24', 'node-version: 18'), source.replace('./apps/web/scripts/check', 'cd apps/admin && ./scripts/check'),
+    source.replace('./apps/web/scripts/check', 'cd apps/web && /scripts/check'),
+    source.replace('./apps/web/scripts/check', 'bash /scripts/check\n        working-directory: apps/web'),
+    source.replace('./apps/web/scripts/check', 'cd /web && ./scripts/check\n        working-directory: apps'),
+    source.replace('npm --prefix apps/admin test', 'npm --prefix /admin test\n        working-directory: apps'),
     source.replace('npm --prefix apps/admin test', 'npm test'), source.replace('on: [pull_request, push]', 'on: push'),
   ]) {
     write(path, workflow);

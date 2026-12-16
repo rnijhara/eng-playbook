@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parse } from 'yaml';
 
@@ -152,23 +152,24 @@ function usesEventBase(value) {
 }
 
 function stepCommand(step, defaultDir) {
-  let dir = step['working-directory'] ?? defaultDir;
+  const dirs = [step['working-directory'] ?? defaultDir];
+  const repoPath = (...parts) => parts.some(posix.isAbsolute) ? undefined : posix.join(...parts);
   let run = step.run?.trim() ?? '';
   const cd = /^cd (\S+)(?:\s*&&\s*|\n\s*)(.+)$/.exec(run);
   if (cd) {
-    dir = join(dir, cd[1]);
+    dirs.push(cd[1]);
     run = cd[2];
   }
   if (run.startsWith('npm ')) {
     const prefix = /^npm --prefix (\S+) (.+)$/.exec(run);
     if (prefix) {
-      dir = join(dir, prefix[1]);
+      dirs.push(prefix[1]);
       run = 'npm ' + prefix[2];
     }
-    if (/^npm (?:run )?test$/.test(run) && join(dir) === 'apps/admin') return 'admin';
+    if (/^npm (?:run )?test$/.test(run) && repoPath(...dirs) === 'apps/admin') return 'admin';
   }
   const script = /^(?:bash\s+)?([\w./-]+)$/.exec(run);
-  if (script && join(dir, script[1]) === 'apps/web/scripts/check') return 'web';
+  if (script && repoPath(...dirs, script[1]) === 'apps/web/scripts/check') return 'web';
 }
 
 function checksApp(job, workflow) {
