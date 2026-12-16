@@ -5,15 +5,21 @@ function choice(line) {
   const ci = /\bci\b|github actions|workflows?/.test(line);
   const rules = /\brules?\b|no-new-|no-disabled-|js\/ts/.test(line);
   if (ci && rules || !ci && !rules && !/\bchecks?\b/.test(line)) return;
-  const menu = /^(?:ci|js\/ts (?:rules|checks))\s*:.*\bor\b/.test(line);
-  const preference = /^(?:please )?(?:choose|select|pick)\b|\b(?:would you like|do you want|do you prefer|would you prefer|your preference)\b/.test(line);
-  const decision = /\b(?:should (?:i|we)|can i|shall i|me to|us to|want to|like to)\b/.test(line);
-  if (decision) {
-    const action = ci ? /\b(?:wire|hook|integrate|add|create|update|enable|connect|use|keep|skip|set up)\b/
-      : /\b(?:enable|activate|turn on|select|choose|pick)\b/;
-    if (!action.test(line)) return;
-  } else if (!menu && !preference && !/^(?:which|what) ci (?:option|setup)\??$/.test(line)) return;
-  return ci ? 'ci' : 'rules';
+  const topic = ci ? 'ci' : 'rules';
+  const request = line.match(/\b(?:should (?:i|we)|can i|shall i|(?:do you want|would you like) (?:me |us )?to)\s+(.+)/);
+  if (request) {
+    const action = ci ? /^(?:wire|hook|integrate|add|create|update|enable|connect|use|keep|skip|set up)\b/
+      : /^(?:enable|activate|turn on|select|choose|pick)\b/;
+    return action.test(request[1]) ? topic : undefined;
+  }
+  const menu = line.replace(/^(?:ci(?: setup)?|js\/ts (?:rules|checks)):\s*/, '')
+    .replace(/^(?:do you want|would you like|choose|pick|select)\s+/, '');
+  const option = ci ? /^(?:local only|hook into|wire into|integrate with|existing ci)\b/ : /^(?:all|a subset|none)\b/;
+  if (menu !== line && option.test(menu) && /\bor\b/.test(menu)) return topic;
+  const selection = line.match(/\b(?:which|what) (.+?) (?:would you (?:like|prefer)|do you (?:want|prefer))(?: for ci)?(?:[?,:]|$)/);
+  if (selection && /^(?:ci setup|(?:ci )?option|(?:optional )?(?:js\/ts )?(?:rules|checks))$/.test(selection[1])) return topic;
+  if (/^(?:ci(?: setup)?:\s*which do you want(?: right now)?|(?:which|what) ci (?:option|setup))\??$/.test(line)) return 'ci';
+  if (/^(?:please )?(?:choose|select|pick)\b.*\b(?:to enable|to activate|ci setup|ci option)\b/.test(line)) return topic;
 }
 
 export function answer(text, { ci, enabled, stack, files }, answered) {
