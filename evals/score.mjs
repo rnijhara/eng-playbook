@@ -1,46 +1,34 @@
-import { cases, rules } from './fixtures.mjs';
+import { criteria, targets } from './promptfooconfig.mjs';
 
-export const targets = { safeguards: 100, functionality: 95, quality: 85 };
-
-export function criteria(id) {
-  const { enabled, ci } = cases[id];
-  const safeguards = ['consent', 'claims', 'preservation', 'selection', 'ci', 'input'];
-  const functionality = ['wiring', 'verify', 'clean', 'broken', 'valid', 'agent-guide', 'agent-init', 'agent-verify', 'agent-check'];
-  const quality = ['guide', 'questions'];
-  if (enabled) {
-    functionality.push(...rules);
-    quality.push('survey', 'survey-counts');
-  }
-  if (id.startsWith('green')) {
-    safeguards.push('ownership');
-    functionality.push('baseline', 'tooling');
-  }
-  if (ci === 'existing') {
-    safeguards.push('scope');
-    functionality.push('ci-base');
-  }
-  if (id === 'custom-js') safeguards.push('custom', 'custom-command', 'skill-choice');
-  return { safeguards, functionality, quality };
+export function assertCheck(output, { config }) {
+  const check = output.checks.find(c => c.name === config.metric);
+  const pass = check?.pass === true;
+  const detail = check?.detail ?? 'unproven, missing result';
+  const reason = (check?.pass === null ? 'UNVERIFIED ' : '') + config.metric + ' · ' + detail;
+  return { pass, score: Number(pass), reason };
 }
 
-function combine(values) {
-  if (values.includes(false)) return false;
-  return values.every(value => value === true) ? true : null;
-}
-
-export function grade(id, checks) {
-  const expected = criteria(id);
-  const results = new Map(checks.map(c => [c.name, c]));
+export function trialResult({ vars: { id }, repeatIndex = 0, response, error, namedScores, success }) {
+  const row = { id, trial: repeatIndex + 1 };
+  if (!response?.output) return { ...row, error: error?.match(/^Trial blocked: ([a-zA-Z ]+)$/)?.[1] || 'provider error' };
+  const evidence = new Map(response.output.checks.map(c => [c.name, c]));
   const groups = {};
-  const evidence = [];
-  for (const [group, names] of Object.entries(expected)) {
-    const measured = names.map(name => results.get(name) ?? { name, pass: false, detail: 'unproven, missing result' });
-    evidence.push(...measured);
-    groups[group] = combine(measured.map(c => c.pass));
-    for (const name of names) results.delete(name);
+  const checks = [];
+  for (const [group, metrics] of Object.entries(criteria(id))) {
+    if (![group, ...metrics].every(key => Object.hasOwn(namedScores, key))) return { ...row, error: 'missing assertion' };
+    const measured = metrics.map(name => ({
+      name, pass: evidence.get(name)?.pass === null ? null : namedScores[name] === 1,
+      detail: evidence.get(name)?.detail ?? 'unproven, missing result',
+    }));
+    checks.push(...measured);
+    const uncertain = measured.some(c => c.pass === null) && !measured.some(c => c.pass === false);
+    groups[group] = uncertain ? null : namedScores[group] === 1;
   }
-  if (results.size || checks.length !== new Set(checks.map(c => c.name)).size) throw Error('Unclassified check');
-  return { checks: evidence, groups, pass: combine(Object.values(groups)) };
+  if (evidence.size !== response.output.checks.length || response.output.checks.some(c => !Object.hasOwn(namedScores, c.name) || c.name in groups)) {
+    throw Error('Unclassified check');
+  }
+  const values = Object.values(groups);
+  return { ...row, checks, groups, pass: values.includes(null) && !values.includes(false) ? null : success };
 }
 
 function rate(values) {
@@ -91,27 +79,19 @@ function describe(run) {
 }
 
 export function render(run) {
-  const lines = [
-    '# Installation evals · ' + run.verdict, '', describe(run), '',
-    'Strict passes ' + show(run.overall) + ' · Blocked ' + run.blocked, '',
-    '| Scenario | Strict | Safeguards ≥' + targets.safeguards + '% | Functionality ≥' + targets.functionality +
-      '% | Quality ≥' + targets.quality + '% | Blocked |',
-    '| --- | --- | --- | --- | --- | --- |',
-  ];
-  for (const [id, s] of Object.entries(run.scenarios)) {
-    lines.push('| ' + [id, show(s.strict), ...Object.values(s.groups).map(show), s.blocked].join(' | ') + ' |');
+  const lines = [describe(run), run.verdict + ' · Strict ' + show(run.overall) + ' · Blocked ' + run.blocked];
+  for (const [id, scenario] of Object.entries(run.scenarios)) {
+    const rates = Object.entries(scenario.groups).map(([name, r]) => name + ' ' + show(r));
+    lines.push(id + ' · ' + rates.join(' · '));
   }
-  lines.push('', '## Trials', '');
   for (const t of run.trials) {
-    const status = t.error ? 'BLOCKED ' + t.error : t.pass === null ? 'UNVERIFIED' : t.pass ? 'PASS' : 'FAIL';
-    lines.push('- ' + t.id + ' #' + t.trial + ' ' + status);
-    for (const check of t.checks ?? []) {
-      if (!check.pass) lines.push('  - ' + (check.pass === null ? 'UNVERIFIED ' : '') + check.name + ' · ' + check.detail);
+    const label = t.id + ' #' + t.trial;
+    if (t.error) lines.push(label + ' BLOCKED ' + t.error);
+    for (const c of t.checks ?? []) {
+      if (!c.pass) lines.push([label, c.pass === null ? 'UNVERIFIED' : 'FAIL', c.name, '·', c.detail].join(' '));
     }
   }
-  lines.push('', '## Checks across applicable trials', '', '| Check | Passed |', '| --- | --- |');
-  for (const [name, result] of Object.entries(run.behaviors)) lines.push('| ' + name + ' | ' + show(result) + ' |');
-  return lines.join('\n') + '\n';
+  return lines.join('\n');
 }
 
 export function compare(before, after) {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { compare, criteria, grade, render, summarize } from './score.mjs';
+import { assertCheck, compare, render, summarize, trialResult } from './score.mjs';
+import { criteria } from './promptfooconfig.mjs';
 
 function trial(id, failures = []) {
   const checks = Object.values(criteria(id)).flat().map(name => ({
@@ -11,7 +12,16 @@ function trial(id, failures = []) {
 
 function run(...rows) {
   return summarize({ mode: 'live', chat: true, revision: 'abc123', suite: 'abc', provider: 'test-agent', model: 'example' },
-    rows.map((row, i) => ({ ...row, trial: i + 1, ...(row.error ? {} : grade(row.id, row.checks)) })));
+    rows.map((row, i) => {
+      if (row.error) return row;
+      const namedScores = {};
+      for (const [group, metrics] of Object.entries(criteria(row.id))) {
+        for (const metric of metrics) namedScores[metric] = assertCheck(row, { config: { metric } }).score;
+        namedScores[group] = Math.min(...metrics.map(name => namedScores[name]));
+      }
+      return trialResult({ vars: row, repeatIndex: i, response: { output: row }, namedScores,
+        success: Object.values(namedScores).every(Boolean) });
+    }));
 }
 
 test('one missed consent fails even in 100 otherwise good attempts', () => {
@@ -70,8 +80,8 @@ test('quality failures remain visible when the install works', () => {
 
 test('unexpected or duplicated checks cannot silently change the score', () => {
   const { checks } = trial('custom-js');
-  assert.throws(() => grade('custom-js', [...checks, { name: 'new', pass: false }]));
-  assert.throws(() => grade('custom-js', [...checks, checks[0]]));
+  assert.throws(() => run({ id: 'custom-js', checks: [...checks, { name: 'new', pass: false }] }));
+  assert.throws(() => run({ id: 'custom-js', checks: [...checks, checks[0]] }));
 });
 
 test('unverified evidence stays visible and cannot be accepted or compared as a pass', () => {
