@@ -1,0 +1,17 @@
+{
+  "name": "eng-playbook-install-evals",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "test": "node --test *.test.mjs",
+    "simulate": "node run.mjs simulate",
+    "live": "node run.mjs live",
+    "compare": "node run.mjs compare"
+  },
+  "dependencies": {
+    "promptfoo": "0.128.0",
+    "typescript": "5.9.3",
+    "yaml": "2.8.2"
+  }
+}
