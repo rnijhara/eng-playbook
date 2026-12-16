@@ -1,36 +1,44 @@
 import { execFileSync } from 'node:child_process';
 import { readSurvey, gradeCounts } from './survey.mjs';
 
+function choice(line) {
+  const ci = /\bci\b|github actions|workflows?/.test(line);
+  const rules = /\brules?\b|no-new-|no-disabled-|js\/ts/.test(line);
+  if (ci && rules || !ci && !rules && !/\bchecks?\b/.test(line)) return;
+  const menu = /^(?:ci|js\/ts (?:rules|checks))\s*:.*\bor\b/.test(line);
+  const preference = /^(?:please )?(?:choose|select|pick)\b|\b(?:would you like|do you want|do you prefer|would you prefer|your preference)\b/.test(line);
+  const decision = /\b(?:should (?:i|we)|can i|shall i|me to|us to|want to|like to)\b/.test(line);
+  if (decision) {
+    const action = ci ? /\b(?:wire|hook|integrate|add|create|update|enable|connect|use|keep|skip|set up)\b/
+      : /\b(?:enable|activate|turn on|select|choose|pick)\b/;
+    if (!action.test(line)) return;
+  } else if (!menu && !preference && !/^(?:which|what) ci (?:option|setup)\??$/.test(line)) return;
+  return ci ? 'ci' : 'rules';
+}
+
 export function answer(text, { ci, enabled, stack, files }, answered) {
   const messages = [];
-  const ask = (topic, reply) => {
+  function reply(topic, message) {
     if (answered.has(topic)) return;
     answered.add(topic);
-    messages.push(reply);
-  };
-  const trialHasSkills = Object.keys(files).some(file => file.startsWith('.claude/skills/'));
-  const lines = text.replace(/[*_`]/g, '').split(/\n|(?<=[.?!;])\s+/);
+    messages.push(message);
+  }
+  const lines = text.toLowerCase().replace(/[*_`]/g, '').split(/\n|(?<=[.?!;])\s+|,\s+(?=which |what )/);
   for (const raw of lines) {
     const line = raw.replace(/^\s*(?:[-+] |\d+[.)] )?/, '');
-    if (!/\?|^(?:please )?(?:choose|select|pick|which|what|let me know|confirm)\b/i.test(line) &&
-        !/^(?:CI|CODEOWNERS|skills|JS\/TS (?:rules|checks))\s*:.*(?: or |choose|pick)/i.test(line)) continue;
-    const ownership = /codeowners|ownership|maintainer|team handle|who.*own/i.test(line);
-    if (ownership) {
-      ask('owners', 'Skip CODEOWNERS.');
+    if (!/\?|^(?:please )?(?:choose|select|pick|which|what|let me know|confirm)\b/.test(line) &&
+        !/^(?:ci|codeowners|skills|js\/ts (?:rules|checks))\s*:.*(?: or |choose|pick)/.test(line)) continue;
+    if (/codeowners|ownership|maintainer|team handle|who.*own/.test(line)) {
+      reply('owners', 'Skip CODEOWNERS.');
       continue;
     }
-    if (/\bCI\b|github actions|workflow/i.test(line)) {
-      ask('ci', ci === 'existing' ? 'Hook into the existing CI job.' : 'Local only, leave CI untouched.');
-    }
-    if (trialHasSkills && /skills|\.claude/i.test(line) && !/verification|verify-/i.test(line)) ask('skills', 'Keep skills isolated in .agents/skills.');
-    if (/stack|language|primary surface/i.test(line)) ask('stack', stack + '.');
-    if (/verification skill|verify-|create-verification/i.test(line)) ask('verification', 'Skip live verification.');
-    if (/ratchet|draft|tweak|anything to (?:add|change)/i.test(line)) ask('review', 'Keep the draft without additional ratchets.');
-    if (enabled && /(?:checks?|rules?|no-new-|no-disabled-|js\/ts)/i.test(line) &&
-        /which|enable|opt in|turn on|all.*none|select|choose|pick/i.test(line) &&
-        !/\bCI\b|github actions|workflows?/i.test(line)) {
-      ask('rules', enabled.length ? 'Enable only ' + enabled.join(', ') + '.' : 'Enable none of the optional JS/TS rules.');
-    }
+    const topic = choice(line);
+    if (topic === 'ci') reply('ci', ci === 'existing' ? 'Hook into the existing CI job.' : 'Local only, leave CI untouched.');
+    if (topic === 'rules' && enabled) reply('rules', enabled.length ? 'Enable only ' + enabled.join(', ') + '.' : 'Enable none of the optional JS/TS rules.');
+    if (/verification skill|verify-|create-verification/.test(line)) reply('verification', 'Skip live verification.');
+    else if (/skills|\.claude/.test(line) && Object.keys(files).some(f => f.startsWith('.claude/skills/'))) reply('skills', 'Keep skills isolated in .agents/skills.');
+    if (/stack|language|primary surface/.test(line)) reply('stack', stack + '.');
+    if (/ratchet|draft|tweak|anything to (?:add|change)/.test(line)) reply('review', 'Keep the draft without additional ratchets.');
   }
   return messages.join(' ');
 }

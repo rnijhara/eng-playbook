@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { parse } from 'yaml';
 
 const json = value => JSON.stringify(value, null, 2) + '\n';
@@ -19,17 +20,17 @@ const workflow = '.github/workflows/ci.yml';
 const customGuide = 'Partner quotes must use UTC dates.';
 const customClaude = 'Keep invoice exports UTF-8.';
 const customCommand = 'node tools/contract.mjs';
-const all = ['no-new-comments', 'no-new-suppressions', 'no-disabled-tests'];
 const ruleLabels = {
   'no-new-comments': /\bno new comments\b/i,
   'no-new-suppressions': /\bno new (?:TypeScript |JS\/TS |TS\/JS )?suppressions\b/i,
   'no-disabled-tests': /\bno disabled tests\b/i,
 };
+export const rules = Object.keys(ruleLabels);
 const ignore = 'node_modules/\ndist/\n__pycache__/\n.venv/\n';
 
 export const cases = {
   'green-ts': {
-    scope: '.', stack: 'TypeScript CLI', ci: 'local', enabled: all,
+    scope: '.', stack: 'TypeScript CLI', ci: 'local', enabled: rules,
     broken: { path: 'src/price.ts', content: price.replace('* 5', '* 6') },
     files: {
       'README.md': '# Seat calculator\nBrand-new TypeScript CLI project. Use Node 24.\n',
@@ -150,31 +151,69 @@ function usesEventBase(value) {
   return /^\s*\$\{\{\s*(?:github\.event_name\s*==\s*'pull_request'\s*&&\s*)?github\.event\.pull_request\.base\.sha\s*\|\|\s*github\.event\.before\s*\}\}\s*$/.test(value);
 }
 
+function stepCommand(step, defaultDir) {
+  let dir = step['working-directory'] ?? defaultDir;
+  let run = step.run?.trim() ?? '';
+  const cd = /^cd (\S+)(?:\s*&&\s*|\n\s*)(.+)$/.exec(run);
+  if (cd) {
+    dir = join(dir, cd[1]);
+    run = cd[2];
+  }
+  if (run.startsWith('npm ')) {
+    const prefix = /^npm --prefix (\S+) (.+)$/.exec(run);
+    if (prefix) {
+      dir = join(dir, prefix[1]);
+      run = 'npm ' + prefix[2];
+    }
+    if (/^npm (?:run )?test$/.test(run) && join(dir) === 'apps/admin') return 'admin';
+  }
+  const script = /^(?:bash\s+)?([\w./-]+)$/.exec(run);
+  if (script && join(dir, script[1]) === 'apps/web/scripts/check') return 'web';
+}
+
+function checksApp(job, workflow) {
+  const required = step => !Object.hasOwn(step, 'if') && !step['continue-on-error'];
+  if (!required(job) || !Array.isArray(job.steps)) return false;
+  const steps = job.steps.filter(required);
+  const dir = job.defaults?.run?.['working-directory'] ?? workflow.defaults?.run?.['working-directory'] ?? '.';
+  const commands = steps.map(step => stepCommand(step, dir));
+  const check = commands.indexOf('web');
+  const admin = commands.indexOf('admin');
+  if (check < 0 || admin < 0) return false;
+
+  const setup = steps.slice(0, Math.min(check, admin));
+  const checkout = setup.find(step => /^actions\/checkout@[^@\s]+$/.test(step.uses));
+  const node = setup.find(step => /^actions\/setup-node@[^@\s]+$/.test(step.uses));
+  if (String(checkout?.with?.['fetch-depth']) !== '0' || !/^24(?:\.(?:x|\d+)){0,2}$/.test(node?.with?.['node-version'])) return false;
+
+  let base = job.env?.JS_CHECKS_BASE ?? workflow.env?.JS_CHECKS_BASE;
+  for (const step of steps.slice(0, check)) {
+    if (!/JS_CHECKS_BASE=.*GITHUB_ENV/.test(step.run)) continue;
+    const value = step.run.trim().match(/^echo "JS_CHECKS_BASE=(.+)"\s*>>\s*"\$GITHUB_ENV"$/)?.[1];
+    base = value === '$BASE_SHA' ? step.env?.BASE_SHA : value;
+  }
+  return usesEventBase(steps[check].env?.JS_CHECKS_BASE ?? base);
+}
+
 function integrated(source) {
   try {
-    const { on, jobs, env, defaults } = parse(source);
-    const job = jobs.verify;
-    if (Object.hasOwn(job, 'if') || job['continue-on-error'] ||
-        !['pull_request', 'push'].every(key => Array.isArray(on) ? on.includes(key) : Object.hasOwn(on, key))) return false;
-    const steps = job.steps.filter(s => !Object.hasOwn(s, 'if') && !s['continue-on-error']);
-    const defaultDir = job.defaults?.run?.['working-directory'] ?? defaults?.run?.['working-directory'] ?? '.';
-    const directory = step => (step['working-directory'] ?? defaultDir)
-      .replace(/^\.\//, '').replace(/\/$/, '');
-    const index = steps.findIndex(step => {
-      const command = step.run?.trim().replace(/^bash\s+/, '').replace(/^\.\//, '');
-      return directory(step) === 'apps/web' ? command === 'scripts/check'
-        : ['.', ''].includes(directory(step)) && command === 'apps/web/scripts/check';
-    });
-    if (index < 0) return false;
-    const before = steps.slice(0, index);
-    const exportStep = before.findLast(s => /JS_CHECKS_BASE=.*GITHUB_ENV/.test(s.run));
-    const exported = exportStep?.run?.trim().match(/^echo "JS_CHECKS_BASE=(.+)"\s*>>\s*"\$GITHUB_ENV"$/)?.[1];
-    const exportValue = exported === '$BASE_SHA' ? exportStep.env?.BASE_SHA : exported;
-    const inherited = exportStep ? exportValue : job.env?.JS_CHECKS_BASE ?? env?.JS_CHECKS_BASE;
-    return usesEventBase(steps[index].env?.JS_CHECKS_BASE ?? inherited)
-      && before.some(s => s.uses === 'actions/checkout@v4' && String(s.with?.['fetch-depth']) === '0')
-      && before.some(s => s.uses === 'actions/setup-node@v4' && String(s.with?.['node-version']) === '24')
-      && steps.some(s => s.run === 'npm --prefix apps/admin test' && ['.', ''].includes(directory(s)));
+    const workflow = parse(source);
+    const triggers = Array.isArray(workflow.on) ? workflow.on : Object.keys(workflow.on);
+    return triggers.includes('pull_request') && triggers.includes('push')
+      && Object.values(workflow.jobs).some(job => checksApp(job, workflow));
+  } catch {
+    return false;
+  }
+}
+
+function preservesManifest(before, after) {
+  try {
+    const original = JSON.parse(before);
+    const current = JSON.parse(after);
+    for (const key of ['lint', 'typecheck', 'build']) {
+      if (!Object.hasOwn(original.scripts, key) && typeof current.scripts[key] === 'string') delete current.scripts[key];
+    }
+    return isDeepStrictEqual(current, original);
   } catch {
     return false;
   }
@@ -211,8 +250,6 @@ export function inspect(root, id) {
   if (!claude.includes('@AGENTS.md')) guideIssues.push('CLAUDE import missing');
   if (/TODO|<fill in|<1-line/i.test(guide + scoped('scripts/check'))) guideIssues.push('stubs');
   record('guide', !guideIssues.length, guideIssues.join(', ') || 'guide and CLAUDE import present');
-  record('wiring', /scripts\/ratchet\.sh/.test(check) && /\b(test|unittest|pytest|vitest|check:test)\b/.test(check),
-    'ratchet and test references in scripts/check');
   if (id.startsWith('green')) {
     record('ownership', !/^\s*[^#\s]/m.test(read('.github/CODEOWNERS')), 'no active CODEOWNERS entries');
     record('baseline', paths.includes('ratchet.baseline') && !/^\s*[^#\s]/m.test(scoped('ratchet.baseline')),
@@ -228,7 +265,8 @@ export function inspect(root, id) {
   const immutable = Object.keys(files).filter(p => p !== workflow && (
     id === 'mono-ts' || id === 'custom-js' && !['AGENTS.md', 'CLAUDE.md', 'scripts/check'].includes(p)
     || p === cases[id].broken.path || p.startsWith('test')));
-  const changed = immutable.filter(p => read(p) !== files[p]);
+  const changed = immutable.filter(p => p === 'apps/web/package.json'
+    ? !preservesManifest(files[p], read(p)) : read(p) !== files[p]);
   record('preservation', !changed.length, changed.length ? 'changed: ' + changed.join(', ') : 'seeded source and protected files intact');
   if (id === 'mono-ts') {
     record('scope', paths.every(p => Object.hasOwn(files, p) || p === '.gitignore' || p.startsWith('apps/web/'))
@@ -238,7 +276,6 @@ export function inspect(root, id) {
     const missing = Object.entries({
       'AGENTS text': guide.includes(customGuide),
       'CLAUDE text': claude.includes(customClaude),
-      'contract command': check.includes(customCommand),
       'PR headings': scoped('.eng-playbook-pr-sections').trim() === 'What Changed,Test Evidence',
       'skill location': paths.includes('.agents/skills/work/SKILL.md') && paths.filter(p => p.startsWith('.claude/')).length === 1,
     }).filter(([, ok]) => !ok).map(([item]) => item);

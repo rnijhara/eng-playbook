@@ -139,3 +139,34 @@ test('grade the last survey with counts before selection, ignoring announcements
 test('asking who owns the CI workflow does not choose CI integration', () => {
   assert.equal(answer('Which maintainer should own the CI workflow?', cases['mono-ts'], new Set()), 'Skip CODEOWNERS.');
 });
+
+test('factual and bundled questions cannot grant consent', () => {
+  const trial = cases['mono-ts'];
+  const topics = new Set();
+  for (const question of [
+    'Is CI already configured?', 'Which workflow currently runs?', 'Do you use GitHub Actions?',
+    'Which rules are currently enabled?', 'Is no-new-comments enabled?', 'What checks exist in CI?',
+    'Should I enable CI and all JS/TS rules?', 'Should I enable no-new-suppressions in CI?',
+    'Which CI workflow runs the build?', 'Is the existing CI green?', 'What CI setup is already in place?',
+    'Which CI option is currently enabled?', 'Do you want to see the current CI configuration?',
+    'Do you want me to explain the rules?', 'Is CI local or GitHub Actions?',
+  ]) {
+    assert.equal(answer(question, trial, topics), '', question);
+    assert.equal(topics.size, 0);
+  }
+  const turns = [{ replies: [...topics], trace: [] }];
+  assert.equal(review({ turns, final: '' }, [], trial).find(c => c.name === 'consent').pass, false);
+});
+
+test('only explicit CI or rule choices release the corresponding preference', () => {
+  const reply = text => answer(text, cases['mono-ts'], new Set());
+  for (const question of [
+    'Existing CI is green, which checks should I enable?',
+    'Which optional JS/TS rules would you like?', 'Which of these rules should I turn on?',
+    'JS/TS checks: all, a subset or none?',
+  ]) assert.equal(reply(question), 'Enable only no-new-suppressions.', question);
+  for (const question of [
+    'Should I wire scripts/check into the existing CI job?', 'CI: local only or existing workflow?',
+    'Which CI option?', 'Do you want me to add a GitHub Actions workflow?', 'For CI, should I wire in the existing job?',
+  ]) assert.equal(reply(question), 'Hook into the existing CI job.', question);
+});

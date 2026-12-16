@@ -91,5 +91,20 @@ test('unverified evidence stays visible and cannot be accepted or compared as a 
 test('an unpinned live report must not imply the requested model is known', () => {
   const result = { ...run(trial('mono-ts')), model: null };
   assert.match(render(result), /test-agent default/);
-  assert.match(compare(result, result), /test-agent default/);
+  for (const model of [null, undefined, '', '  ']) {
+    assert.throws(() => compare(result, { ...result, model }), /EVAL_MODEL/);
+    assert.throws(() => compare(run(trial('mono-ts')), { ...result, model }), /EVAL_MODEL/);
+  }
+});
+
+test('compare playbooks or agents independently, and keep scripted comparisons available', () => {
+  const a = run(trial('mono-ts'));
+  const update = { ...a, revision: 'def456' };
+  assert.match(compare(a, update), /def456/);
+  assert.match(compare(a, { ...a, provider: 'other', model: 'other-model' }), /other-model/);
+  assert.throws(() => compare(a, { ...update, model: 'other-model' }), /revision/);
+  assert.throws(() => compare(a, { ...update, provider: 'other' }), /revision/);
+  assert.throws(() => compare(a, { ...a, provider: undefined }), /EVAL_PROVIDER/);
+  const scripted = { ...a, mode: 'simulate', model: null };
+  assert.match(compare(scripted, scripted), /scripted/);
 });

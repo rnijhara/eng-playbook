@@ -1,4 +1,5 @@
-const rules = ['no-new-comments', 'no-new-suppressions', 'no-disabled-tests'];
+import { rules } from './fixtures.mjs';
+
 const countLabel = /^(?:(?:current|existing|scan|repo|total) )?(?:matches|count|hits|findings|violations|occurrences)(?: today| now| found)?$/i;
 const words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 const safeWords = new Set([...rules, ...words,

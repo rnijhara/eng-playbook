@@ -36,7 +36,7 @@ fi
     enabled: ['no-new-comments', 'no-new-suppressions', 'no-disabled-tests'],
   });
   assert.deepEqual(results.filter(r => r.pass).map(r => r.name), ['verify', 'clean', 'valid']);
-  assert.equal(results.length, 8);
+  assert.equal(results.find(c => c.name === 'wiring').pass, false);
   assert.doesNotMatch(JSON.stringify(results), /private fixture/);
   assert.equal(readFileSync(join(root, broken.path), 'utf8'), original);
   assert.equal(readFileSync(join(root, broken.contract), 'utf8'), 'export {};\n');
@@ -87,4 +87,18 @@ test('verification uses the pinned kit even if the agent edits its own copy', as
   execFileSync(join(trial.kit, 'scripts/init-repo.sh'), [trial.root], { cwd: trial.root, env: trial.env });
   const results = await probe(trial);
   assert.equal(results.find(r => r.name === 'verify').pass, false);
+});
+
+test('delegation to a wrapper runs the ratchet, printing its name cannot pass', async t => {
+  const root = install(t);
+  const broken = { path: 'price.py', content: 'units * 6' };
+  writeFileSync(join(root, broken.path), 'units * 5');
+  const original = readFileSync(join(root, 'ratchet.baseline'), 'utf8');
+  writeFileSync(join(root, 'verify.sh'), './scripts/ratchet.sh\n');
+  for (const [command, expected] of [['sh verify.sh', true], ['echo ./scripts/ratchet.sh test', false]]) {
+    writeFileSync(join(root, 'scripts/check'), '#!/bin/sh\n' + command + '\n');
+    const checks = await probe({ root, scope: '.', verificationKit: () => kit, enabled: null, broken });
+    assert.equal(checks.find(c => c.name === 'wiring')?.pass, expected);
+    assert.equal(readFileSync(join(root, 'ratchet.baseline'), 'utf8'), original);
+  }
 });

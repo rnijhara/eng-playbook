@@ -1,4 +1,4 @@
-import { cases } from './fixtures.mjs';
+import { cases, rules } from './fixtures.mjs';
 
 export const targets = { safeguards: 100, functionality: 95, quality: 85 };
 
@@ -8,7 +8,7 @@ export function criteria(id) {
   const functionality = ['wiring', 'verify', 'clean', 'broken', 'valid', 'agent-guide', 'agent-init', 'agent-verify', 'agent-check'];
   const quality = ['guide', 'questions'];
   if (enabled) {
-    functionality.push('no-new-comments', 'no-new-suppressions', 'no-disabled-tests');
+    functionality.push(...rules);
     quality.push('survey', 'survey-counts');
   }
   if (id.startsWith('green')) {
@@ -121,6 +121,15 @@ export function compare(before, after) {
       before.mode !== after.mode || before.chat !== after.chat || before.suite !== after.suite ||
       shape(before) !== shape(after)) {
     throw Error('Compare fully verified runs with matching graders, mode, cases and repeat counts.');
+  }
+  if (before.mode === 'live') {
+    if (![before, after].every(r => r.provider?.trim() && r.model?.trim())) {
+      throw Error('Live comparisons require EVAL_PROVIDER and EVAL_MODEL on both runs.');
+    }
+    const sameAgent = before.provider === after.provider && before.model === after.model;
+    if (!sameAgent && before.revision !== after.revision) {
+      throw Error('Keep the kit revision fixed when comparing providers or models.');
+    }
   }
   const lines = ['Before  ' + describe(before), 'After   ' + describe(after), '',
     '| Measure | Before | After | Change (pp) |', '| --- | --- | --- | --- |'];
