@@ -23,6 +23,11 @@ export function criteria(id) {
   return { safeguards, functionality, quality };
 }
 
+function combine(values) {
+  if (values.includes(false)) return false;
+  return values.every(value => value === true) ? true : null;
+}
+
 export function grade(id, checks) {
   const expected = criteria(id);
   const results = new Map(checks.map(c => [c.name, c]));
@@ -31,16 +36,23 @@ export function grade(id, checks) {
   for (const [group, names] of Object.entries(expected)) {
     const measured = names.map(name => results.get(name) ?? { name, pass: false, detail: 'unproven, missing result' });
     evidence.push(...measured);
-    groups[group] = measured.every(c => c.pass === true);
+    groups[group] = combine(measured.map(c => c.pass));
     for (const name of names) results.delete(name);
   }
   if (results.size || checks.length !== new Set(checks.map(c => c.name)).size) throw Error('Unclassified check');
-  return { checks: evidence, groups, pass: Object.values(groups).every(Boolean) };
+  return { checks: evidence, groups, pass: combine(Object.values(groups)) };
 }
 
-const rate = values => ({ passed: values.filter(Boolean).length, total: values.length });
+function rate(values) {
+  const unverified = values.filter(v => v === null).length;
+  return { passed: values.filter(v => v === true).length, total: values.length, ...(unverified && { unverified }) };
+}
 const percent = r => 100 * r.passed / r.total;
-const show = r => r.total ? r.passed + '/' + r.total + ' (' + Number(percent(r).toFixed(1)) + '%)' : 'n/a';
+function show(r) {
+  if (!r.total) return 'n/a';
+  const count = r.passed + '/' + r.total + ' (' + Number(percent(r).toFixed(1)) + '%)';
+  return r.unverified ? count + ' · ' + r.unverified + ' unverified' : count;
+}
 
 export function summarize(meta, trials) {
   const completed = trials.filter(t => !t.error);
@@ -48,7 +60,7 @@ export function summarize(meta, trials) {
   const scenarios = {};
   const behaviors = {};
   const overall = rate(completed.map(t => t.pass));
-  let accepted = true;
+  let missedTarget = false;
   for (const [id, attempts] of Object.entries(Object.groupBy(trials, t => t.id))) {
     const scored = attempts.filter(t => !t.error);
     const strict = rate(scored.map(t => t.pass));
@@ -56,15 +68,18 @@ export function summarize(meta, trials) {
     for (const [name, target] of Object.entries(targets)) {
       const result = rate(scored.map(t => t.groups[name]));
       groups[name] = result;
-      if (100 * result.passed < target * result.total) accepted = false;
+      const confirmedFailures = result.total - result.passed - (result.unverified ?? 0);
+      if (100 * confirmedFailures > (100 - target) * result.total) missedTarget = true;
     }
     scenarios[id] = { strict, groups, blocked: attempts.length - scored.length };
   }
   const checks = completed.flatMap(t => t.checks);
   for (const [name, results] of Object.entries(Object.groupBy(checks, c => c.name))) {
-    behaviors[name] = rate(results.map(c => c.pass === true));
+    behaviors[name] = rate(results.map(c => c.pass));
   }
-  const verdict = blocked || !trials.length ? 'INCOMPLETE' : accepted ? 'PASS' : 'FAIL';
+  let verdict = checks.some(c => c.pass === null) ? 'UNVERIFIED' : 'PASS';
+  if (missedTarget) verdict = 'FAIL';
+  if (blocked || !trials.length) verdict = 'INCOMPLETE';
   return { ...meta, targets, verdict, overall, blocked, scenarios, behaviors, trials };
 }
 
@@ -85,10 +100,10 @@ export function render(run) {
   }
   lines.push('', '## Trials', '');
   for (const t of run.trials) {
-    const status = t.error ? 'BLOCKED ' + t.error : t.pass ? 'PASS' : 'FAIL';
+    const status = t.error ? 'BLOCKED ' + t.error : t.pass === null ? 'UNVERIFIED' : t.pass ? 'PASS' : 'FAIL';
     lines.push('- ' + t.id + ' #' + t.trial + ' ' + status);
     for (const check of t.checks ?? []) {
-      if (!check.pass) lines.push('  - ' + check.name + ' · ' + check.detail);
+      if (!check.pass) lines.push('  - ' + (check.pass === null ? 'UNVERIFIED ' : '') + check.name + ' · ' + check.detail);
     }
   }
   lines.push('', '## Checks across applicable trials', '', '| Check | Passed |', '| --- | --- |');
@@ -98,10 +113,11 @@ export function render(run) {
 
 export function compare(before, after) {
   const shape = r => Object.entries(r.scenarios).map(([id, s]) => id + '/' + s.strict.total).sort().join(',');
-  if (before.verdict === 'INCOMPLETE' || after.verdict === 'INCOMPLETE' ||
+  if ([before, after].some(r => r.blocked || Object.values(r.behaviors).some(b => b.unverified) ||
+        !['PASS', 'FAIL'].includes(r.verdict)) ||
       before.mode !== after.mode || before.chat !== after.chat || before.suite !== after.suite ||
       shape(before) !== shape(after)) {
-    throw Error('Compare complete runs with matching graders, mode, cases and repeat counts.');
+    throw Error('Compare fully verified runs with matching graders, mode, cases and repeat counts.');
   }
   const lines = ['Before  ' + describe(before), 'After   ' + describe(after), '',
     '| Measure | Before | After | Change (pp) |', '| --- | --- | --- | --- |'];

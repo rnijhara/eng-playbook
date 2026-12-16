@@ -39,3 +39,15 @@ A fresh `EVAL_REF=b86edd7 EVAL_CHAT=1 node run.mjs live mono-ts` trial with `gpt
 - The trace recorded all three rule names but no parseable counts. The expected survey was one comment, one suppression and zero disabled tests. The summarized trace cannot distinguish omission from unrecognized formatting. Count accuracy remains unproven.
 
 In separate scripted controls, all four cases passed on both `b86edd7` and `640f6bd`. The comparison showed zero change, as expected with unchanged installation instructions. A deliberately missing login produced an incomplete report with no measured pass rate. These controls test the evaluator. One fresh model trial cannot establish a reliability rate.
+
+## Survey grader follow-up, 16 December 2026
+
+A regression test reproduced a false reading of 0, 2, 3 from the coverage column when the actual match counts were 1, 1, 0. The evaluator now reads the labeled column. A controlled Promptfoo check passed 1/1/0, failed 1/2/0 and marked 1/?/0 unverified.
+
+An intermediate live monorepo run on `b86edd7` passed functionality. It left the survey counts unverified and failed two other checks. The agent added lint, typecheck and build scripts to the app manifest while preserving the existing test command. The exact file preservation check rejects that change. The guide also used “TS/JS” where the grader recognized “JS/TS”. The corrected guide check passed on the copied project. The file preservation check still failed.
+
+The next trial passed functionality and preservation. The CI structure check failed. The retained survey excerpt showed `no-new-comments (1 existing …)` alongside counts of 1 and 0. The grader marked the first value unverified. The updated parser recognizes finding descriptions such as `1 existing comment` while rejecting unrelated quantities such as `1 existing file`. The masked word from that trial is unknown, so the earlier verdict stands.
+
+A third live run captured all three correct counts but ended without a rule-selection reply or an installation. With no reply, the scorer had accidentally excluded the entire conversation from survey grading. Replaying the saved trace after separating the two checks passed the survey and still failed consent. The original installation attempt remains a failure.
+
+The final fresh `gpt-6-sol` chat trial on `b86edd7` passed safeguards, functionality and quality. The first turn showed counts of 1, 1 and 0 before separate CI and rule choices. The next turn installed only the suppression rule, integrated the existing CI job and ran verification and project checks. The independent grader accepted the valid edit and the two declined edits, rejected the new suppression with its own diagnostic and caught the incorrect price. The four scripted controls also passed with the same evaluator (`c8734c705b40`). One successful live trial cannot establish reliability.

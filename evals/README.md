@@ -49,7 +49,17 @@ A **strict pass** means every applicable check passed in that trial. The **run v
 
 At 20 attempts per scenario the minimums are 20, 19 and 17. We compare exact counts before rounding. A single trial is a smoke test. The targets are starting points in [score.mjs](score.mjs). They do not establish production reliability.
 
-A missing required probe counts as a failed check. A blocked trial such as a login failure is excluded from measured rates and makes the run incomplete. Exit codes are 0 for pass, 1 for a missed target and 2 for a report with blocked trials. Promptfoo still marks individual failed trials red even when the run meets its targets.
+Survey grading uses the labeled count column, so moving coverage or recommendations ahead of it is fine. The grader also accepts plain `rule: count` lines and simple inline counts. It uses only visible agent messages through the turn requesting rule selection. Shell output and reasoning cannot establish what the user saw.
+
+| Outcome | Meaning |
+| --- | --- |
+| PASS | The counts agree with the project. |
+| FAIL | A required row or count was omitted, or a recognized number was wrong. |
+| UNVERIFIED | The grader could not interpret the format or found conflicting values. |
+
+Unverified trials stay in the denominator and never earn a pass. An unresolved check prevents run acceptance even if the percentage meets the target. Confirmed failures that independently miss a target still yield FAIL. A blocked trial, such as a missing login, is excluded from measured rates and makes the run INCOMPLETE. Exit codes are 0 for PASS, 1 for FAIL and 2 for UNVERIFIED or INCOMPLETE. Promptfoo treats every non-passing trial as unsuccessful. The local report distinguishes the reasons.
+
+To investigate a count, open `trials[].turns[].excerpt` in the local JSON. It keeps up to ten shortened survey lines per turn before selection, retaining rule names, limited survey vocabulary, short numbers and separators. Other tokens are masked. The Markdown report uses `?` for unreadable values in comments, suppressions and disabled-tests order.
 
 ## Compare revisions
 
@@ -61,7 +71,7 @@ EVAL_REF=HEAD npm run simulate -- green-ts
 npm run compare -- reports/BEFORE.json reports/AFTER.json
 ```
 
-Comparisons require complete runs with the same scenarios, repeat counts, mode, chat setting and evaluator code and lockfile. Keep the model constant to compare playbooks or the kit constant to compare models.
+Both runs need the same scenarios, repeat counts, mode, chat setting, evaluator code and lockfile. Blocked or unverified results prevent comparison. Keep the model constant to compare playbooks or the kit constant to compare models.
 
 ## What the evidence covers
 

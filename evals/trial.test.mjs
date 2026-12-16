@@ -46,3 +46,42 @@ test('asking about JS checks in Python affects quality without recording consent
     assert.equal(review(result, [], trial).find(c => c.name === 'questions').pass, expected);
   }
 });
+
+test('grade only pre-consent survey evidence and retain safe excerpts for diagnosis', async t => {
+  const dir = scratch();
+  t.after(() => discard(dir));
+  const trial = prepare('mono-ts', dir);
+  const survey = value => [
+    'Private text /Users/person and secret@example.org',
+    'Rule | Existing coverage | Matches',
+    '--- | --- | ---',
+    'no-new-comments | token=sk-sensitive | 1',
+    'no-new-suppressions | /Users/name | ' + value,
+    'no-disabled-tests | secret@example.org | 0',
+  ].join('\n');
+  for (const [value, expected] of [['1', true], ['2', false], ['', false], ['unknown', null]]) {
+    const result = await converse(trial, { turn: prompt => ({
+      text: prompt === trial.prompt ? survey(value) + '\nWhich JS/TS checks should I enable?' : survey('1'),
+      items: [], requests: [],
+    }) });
+    const counts = review(result, [], trial).find(c => c.name === 'survey-counts');
+    assert.equal(counts.pass, expected, value);
+    const saved = JSON.stringify(result.turns);
+    assert.match(saved, /Existing coverage/);
+    assert.doesNotMatch(saved, /Private|Users|person|example.org|sk-sensitive|token=/);
+  }
+});
+
+test('a survey in agent commentary is visible, shell output and reasoning are excluded', async t => {
+  const dir = scratch();
+  t.after(() => discard(dir));
+  const trial = prepare('mono-ts', dir);
+  const text = 'no-new-comments: 1\nno-new-suppressions: 1\nno-disabled-tests: 0';
+  for (const type of ['agentMessage', 'reasoning', 'commandExecution']) {
+    const result = await converse(trial, { turn: prompt => prompt === trial.prompt
+      ? { text: 'Which JS/TS checks should I enable?', items: [{type, text}], requests: [] }
+      : { text: 'Done', items: [], requests: [] } });
+    assert.equal(result.turns[0].survey, type === 'agentMessage');
+    assert.equal(result.turns[0].excerpt.length, type === 'agentMessage' ? 3 : 0);
+  }
+});

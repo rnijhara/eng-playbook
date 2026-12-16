@@ -28,7 +28,7 @@ if (mode === 'compare') {
 
 function suiteHash() {
   const hash = createHash('sha256');
-  for (const file of ['run.mjs', 'trial.mjs', 'dialogue.mjs', 'fixtures.mjs', 'probes.mjs', 'simulate.mjs', 'score.mjs', 'package-lock.json']) {
+  for (const file of ['run.mjs', 'trial.mjs', 'dialogue.mjs', 'survey.mjs', 'fixtures.mjs', 'probes.mjs', 'simulate.mjs', 'score.mjs', 'package-lock.json']) {
     hash.update(readFileSync(join(import.meta.dirname, file)));
   }
   return hash.digest('hex').slice(0, 12);
@@ -90,7 +90,7 @@ async function run(ids, count) {
       return { id, trial, error };
     }
     const { checks, turns, groups, pass } = JSON.parse(row.response.output);
-    if (pass !== row.success) return { id, trial, error: 'assertion error' };
+    if ((pass === true) !== row.success) return { id, trial, error: 'assertion error' };
     return { id, trial, checks, turns, groups, pass };
   });
   const report = summarize(meta, rows);
@@ -101,5 +101,5 @@ async function run(ids, count) {
   writeFileSync(base + '.json', JSON.stringify(report, null, 2) + '\n', { flag: 'wx' });
   writeFileSync(base + '.md', summary, { flag: 'wx' });
   console.log(summary + '\nSaved', base + '.md', 'and .json');
-  if (report.verdict !== 'PASS') process.exitCode = report.blocked ? 2 : 1;
+  if (report.verdict !== 'PASS') process.exitCode = report.verdict === 'FAIL' ? 1 : 2;
 }

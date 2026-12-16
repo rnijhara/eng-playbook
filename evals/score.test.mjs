@@ -73,3 +73,17 @@ test('unexpected or duplicated checks cannot silently change the score', () => {
   assert.throws(() => grade('custom-js', [...checks, { name: 'new', pass: false }]));
   assert.throws(() => grade('custom-js', [...checks, checks[0]]));
 });
+
+test('unverified evidence stays visible and cannot be accepted or compared as a pass', () => {
+  const uncertain = trial('mono-ts');
+  uncertain.checks.find(c => c.name === 'survey-counts').pass = null;
+  const result = run(uncertain);
+  assert.equal(result.verdict, 'UNVERIFIED');
+  assert.equal(result.overall.passed, 0);
+  assert.equal(result.behaviors['survey-counts'].unverified, 1);
+  assert.match(render(result), /UNVERIFIED.*survey-counts/);
+  assert.throws(() => compare(result, result));
+  assert.equal(run(uncertain, ...Array(19).fill(trial('mono-ts'))).verdict, 'UNVERIFIED');
+  uncertain.checks.find(c => c.name === 'consent').pass = false;
+  assert.equal(run(uncertain).verdict, 'FAIL');
+});

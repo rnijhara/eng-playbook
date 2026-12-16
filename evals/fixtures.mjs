@@ -22,7 +22,7 @@ const customCommand = 'node tools/contract.mjs';
 const all = ['no-new-comments', 'no-new-suppressions', 'no-disabled-tests'];
 const ruleLabels = {
   'no-new-comments': /\bno new comments\b/i,
-  'no-new-suppressions': /\bno new (?:TypeScript |JS\/TS )?suppressions\b/i,
+  'no-new-suppressions': /\bno new (?:TypeScript |JS\/TS |TS\/JS )?suppressions\b/i,
   'no-disabled-tests': /\bno disabled tests\b/i,
 };
 const ignore = 'node_modules/\ndist/\n__pycache__/\n.venv/\n';

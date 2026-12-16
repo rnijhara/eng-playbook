@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { answer, review, surveyCounts } from './dialogue.mjs';
+import { readSurvey } from './survey.mjs';
+import { answer, review } from './dialogue.mjs';
 import { cases } from './fixtures.mjs';
 
 test('reports, recommendations, and a CI choice cannot grant rule consent', () => {
@@ -46,7 +47,52 @@ test('a summary that lists defaults does not request a choice', () => {
   assert.equal(answer('- CI: local only\n- CODEOWNERS: skipped\nJS/TS checks: I chose none.', cases['green-ts'], new Set()), '');
 });
 
+const surveyCounts = text => readSurvey(text).reportedCounts;
+
 test('survey counts come from adjacent results, never a list index or a total file count', () => {
   assert.deepEqual(surveyCounts('3. no-new-comments, no-new-suppressions, no-disabled-tests'), [null, null, null]);
   assert.deepEqual(surveyCounts('| `no-new-comments` | 1 | none |\n2. no-new-suppressions: 1\nno-disabled-tests: 0'), [1,1,0]);
+});
+
+test('headers determine which numbers are survey counts, regardless of column order', () => {
+  const table = [
+    '| Rule | Existing coverage | Current matches | Recommendation |',
+    '| :--- | ---: | ---: | --- |',
+    '| no-disabled-tests | 3 | 0 | enable |',
+    '| **no-new-comments** | 0 | 1 | enable |',
+    '| no-new-suppressions | 2 | 1 | enable |',
+  ];
+  assert.deepEqual(surveyCounts(table.join('\n') + '\n\nI recommend no-new-comments.'), [1, 1, 0]);
+  assert.deepEqual(surveyCounts(table.map(row => row.split('|').reverse().join('|')).join('\n')), [1, 1, 0]);
+  assert.deepEqual(surveyCounts(table.join('\n').replace('Current matches', 'Other')), [null, null, null]);
+});
+
+test('do not guess from conflicting numbers or ambiguous headings', () => {
+  assert.deepEqual(surveyCounts('|no-new-comments|1|2|'), [null, null, null]);
+  assert.deepEqual(surveyCounts('no-new-comments: 1\nno-new-comments: 2'), [null, null, null]);
+  assert.deepEqual(surveyCounts('Rule | Count | Matches\n---|---|---\nno-new-comments | 1 | 2'), [null, null, null]);
+});
+
+test('inline counts bind to each rule and survive punctuation in a masked excerpt', () => {
+  const text = 'Survey: 1 no-new-comments, 1 existing no-new-suppressions, 0 no-disabled-tests.';
+  const result = readSurvey(text);
+  assert.deepEqual(result.reportedCounts, [1, 1, 0]);
+  assert.match(result.excerpt[0], /1 no-new-comments, 1 existing no-new-suppressions, 0 no-disabled-tests\./);
+  assert.deepEqual(surveyCounts('no-new-comments (1), no-new-suppressions: 1, no-disabled-tests: 0.'), [1,1,0]);
+  assert.deepEqual(surveyCounts('Scanned 3 files: no-new-comments, no-new-suppressions, no-disabled-tests.'), [null,null,null]);
+});
+
+test('descriptive counts accept the existing finding but reject unrelated quantities', () => {
+  const result = readSurvey('3. Checks: no-new-comments (1 existing comment), no-new-suppressions (1), and no-disabled-tests (0).');
+  assert.deepEqual(result.reportedCounts, [1, 1, 0]);
+  assert.match(result.excerpt[0], /1 existing comment/);
+  assert.deepEqual(surveyCounts('no-new-comments (1 existing file), no-new-suppressions (1 or 2), no-disabled-tests (0%)'), [null, null, null]);
+});
+
+test('an unanswered selection does not erase an observed survey or imply consent', () => {
+  const survey = readSurvey('no-new-comments: 1\nno-new-suppressions: 1\nno-disabled-tests: 0');
+  const turns = [{ trace: ['scan'], replies: ['ci', 'owners'], ...survey }, { trace: [], replies: [] }];
+  const results = review({ turns, final: '' }, [], { id: 'mono-ts', ...cases['mono-ts'] });
+  assert.equal(results.find(c => c.name === 'survey-counts').pass, true);
+  assert.equal(results.find(c => c.name === 'consent').pass, false);
 });

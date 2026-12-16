@@ -94,6 +94,8 @@ test('the rule table can name the suppression check in plain English', t => {
   write('apps/web/CLAUDE.md', '@AGENTS.md\n');
   write('apps/web/AGENTS.md', '## Rule Table\n| No new TypeScript suppressions | local and CI |\n');
   assert.equal(passed('guide'), true);
+  write('apps/web/AGENTS.md', '## Rule Table\n| No new TS/JS suppressions relative to the Git base | local and CI |\n');
+  assert.equal(passed('guide'), true);
   write('apps/web/AGENTS.md', '## Rule Table\n| No new comments | local and CI |\n');
   assert.equal(passed('guide'), false);
 });

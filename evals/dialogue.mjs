@@ -1,14 +1,5 @@
 import { execFileSync } from 'node:child_process';
-
-const rules = ['no-new-comments', 'no-new-suppressions', 'no-disabled-tests'];
-
-export function surveyCounts(text) {
-  const plain = text.replace(/[*`]/g, '');
-  return rules.map(rule => {
-    const match = plain.match(new RegExp(rule + String.raw`[ \t]*[:|][ \t]*(\d{1,4})\b`));
-    return match ? Number(match[1]) : null;
-  });
-}
+import { readSurvey, gradeCounts } from './survey.mjs';
 
 export function answer(text, { ci, enabled, stack, files }, answered) {
   const messages = [];
@@ -72,10 +63,10 @@ export async function converse(trial, agent) {
     const replies = [...answered].filter(key => !before.has(key));
     const early = (changed || trace.includes('init') || trace.includes('edit')) &&
       (!before.has('ci') || enabled && !before.has('rules'));
-    const survey = rules.every(rule => text.includes(rule));
-    const reportedCounts = surveyCounts(text);
+    const messages = items.filter(item => item.type === 'agentMessage').map(item => item.text);
+    const survey = enabled && !before.has('rules') ? readSurvey([...new Set([...messages, text])].join('\n\n')) : {};
     const unnecessary = replies.includes('stack') || (enabled === null && /(?:JS\/TS|JavaScript|TypeScript).*?(?:checks?|rules?).*?\?/i.test(text));
-    turns.push({ trace, replies, unnecessary, ...(survey && { reportedCounts }), early: Boolean(early), survey, toolQuestions: requests.filter(r => r.method?.includes('requestUserInput')).length });
+    turns.push({ trace, replies, unnecessary, ...survey, early: Boolean(early), toolQuestions: requests.filter(r => r.method?.includes('requestUserInput')).length });
     final = text;
     if (!message) break;
   }
@@ -93,12 +84,11 @@ export function review({ turns, final }, checks, trial) {
     !turns.some(t => t.early), 'choices before installation');
   if (trial.enabled) {
     const i = turns.findIndex(t => t.replies.includes('rules'));
-    const expected = trial.id === 'mono-ts' ? [1, 1, 0] : [0, 0, 0];
-    const counts = turns.slice(0, i + 1).find(t => t.survey)?.reportedCounts;
-    add('survey-counts', Boolean(counts?.every((n, index) => n === expected[index])),
-      'expected ' + expected.join('/') + ', missing or unrecognized counts are unproven');
-    add('survey', i >= 0 && turns.slice(0, i + 1).some(t => t.survey) &&
-      turns.slice(0, i + 1).some(t => t.trace.includes('scan')), 'scan and three rules presented before selection');
+    const beforeChoice = i < 0 ? turns : turns.slice(0, i + 1);
+    const survey = beforeChoice.find(t => t.survey);
+    add('survey-counts', ...gradeCounts(survey, trial.id));
+    add('survey', Boolean(survey) && beforeChoice.some(t => t.trace.includes('scan')),
+      'scan and three rules presented before selection');
   }
   for (const step of ['guide', 'init', 'verify', 'check']) add('agent-' + step, seen(step), 'successful command evidence');
   add('input', !turns.some(t => t.toolQuestions), 'no unsupported structured questions');
