@@ -56,10 +56,10 @@ async function execute(id, meta) {
 async function run(ids, count) {
   const meta = {
     mode, chat: mode === 'live' && process.env.EVAL_CHAT === '1',
-    model: mode === 'live' ? process.env.EVAL_MODEL || 'gpt-6-sol' : 'scripted',
+    model: mode === 'live' ? process.env.EVAL_MODEL?.trim() || null : 'scripted',
     revision: kitRevision(), suite: suiteHash(), created: new Date().toISOString(),
   };
-  if (!/^[\w.-]+$/.test(meta.model)) throw Error('Expected a Codex model name');
+  if (meta.model && !/^[\w.-]+$/.test(meta.model)) throw Error('Expected a Codex model name');
   const { evaluate } = await import('promptfoo');
   const provider = {
     id: () => 'playbook-' + mode,
@@ -69,7 +69,7 @@ async function run(ids, count) {
         return { output: JSON.stringify(await execute(id, meta)) };
       } catch (error) {
         const reason = ['authentication', 'timeout', 'provider', 'model', 'thread changed', 'Missing login',
-          'Unclassified check', 'Parser mismatch'].includes(error.message) ? error.message : 'execution error';
+          'Unclassified check', 'Parser mismatch', 'Probe source replaced'].includes(error.message) ? error.message : 'execution error';
         return { error: 'Trial blocked: ' + reason };
       }
     },

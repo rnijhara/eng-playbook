@@ -87,3 +87,9 @@ test('unverified evidence stays visible and cannot be accepted or compared as a 
   uncertain.checks.find(c => c.name === 'consent').pass = false;
   assert.equal(run(uncertain).verdict, 'FAIL');
 });
+
+test('an unpinned live report must not imply the requested model is known', () => {
+  const result = { ...run(trial('mono-ts')), model: null };
+  assert.match(render(result), /Codex default/);
+  assert.match(compare(result, result), /Codex default/);
+});

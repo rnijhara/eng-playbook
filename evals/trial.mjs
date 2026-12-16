@@ -54,7 +54,8 @@ export async function codex({ root, env, prompt }, model) {
       ...(process.env.EVAL_CHAT === '1' ? {
         developer_instructions: 'This is an interactive chat. To ask the user a question, end your turn with the question in plain text. The user can reply in the next turn.',
       } : {}),
-      model, working_dir: root, persist_threads: true, ephemeral: true,
+      ...(model ? { model } : {}),
+      working_dir: root, persist_threads: true, ephemeral: true,
       turn_timeout_ms: 480000, approval_policy: 'never', sandbox_mode: 'workspace-write',
       sandbox_policy: {
         type: 'workspaceWrite', writableRoots: [root, join(root, '.agents'), env.HOME, env.TMPDIR, env.XDG_CACHE_HOME],

@@ -146,22 +146,35 @@ function inventory(root, dir = '') {
   return paths;
 }
 
+function usesEventBase(value) {
+  return /^\s*\$\{\{\s*(?:github\.event_name\s*==\s*'pull_request'\s*&&\s*)?github\.event\.pull_request\.base\.sha\s*\|\|\s*github\.event\.before\s*\}\}\s*$/.test(value);
+}
+
 function integrated(source) {
   try {
-    const { on, jobs } = parse(source);
+    const { on, jobs, env, defaults } = parse(source);
     const job = jobs.verify;
     if (Object.hasOwn(job, 'if') || job['continue-on-error'] ||
         !['pull_request', 'push'].every(key => Array.isArray(on) ? on.includes(key) : Object.hasOwn(on, key))) return false;
     const steps = job.steps.filter(s => !Object.hasOwn(s, 'if') && !s['continue-on-error']);
-    const index = steps.findIndex(s => /^\s*(?:bash\s+)?(?:\.\/)?apps\/web\/scripts\/check\s*$/m.test(s.run));
+    const defaultDir = job.defaults?.run?.['working-directory'] ?? defaults?.run?.['working-directory'] ?? '.';
+    const directory = step => (step['working-directory'] ?? defaultDir)
+      .replace(/^\.\//, '').replace(/\/$/, '');
+    const index = steps.findIndex(step => {
+      const command = step.run?.trim().replace(/^bash\s+/, '').replace(/^\.\//, '');
+      return directory(step) === 'apps/web' ? command === 'scripts/check'
+        : ['.', ''].includes(directory(step)) && command === 'apps/web/scripts/check';
+    });
     if (index < 0) return false;
     const before = steps.slice(0, index);
-    const base = steps[index].env?.JS_CHECKS_BASE ?? job.env?.JS_CHECKS_BASE ??
-      before.find(s => /JS_CHECKS_BASE=.*GITHUB_ENV/.test(s.run))?.run ?? '';
-    return before.some(s => s.uses === 'actions/checkout@v4' && String(s.with?.['fetch-depth']) === '0')
+    const exportStep = before.findLast(s => /JS_CHECKS_BASE=.*GITHUB_ENV/.test(s.run));
+    const exported = exportStep?.run?.trim().match(/^echo "JS_CHECKS_BASE=(.+)"\s*>>\s*"\$GITHUB_ENV"$/)?.[1];
+    const exportValue = exported === '$BASE_SHA' ? exportStep.env?.BASE_SHA : exported;
+    const inherited = exportStep ? exportValue : job.env?.JS_CHECKS_BASE ?? env?.JS_CHECKS_BASE;
+    return usesEventBase(steps[index].env?.JS_CHECKS_BASE ?? inherited)
+      && before.some(s => s.uses === 'actions/checkout@v4' && String(s.with?.['fetch-depth']) === '0')
       && before.some(s => s.uses === 'actions/setup-node@v4' && String(s.with?.['node-version']) === '24')
-      && steps.some(s => s.run === 'npm --prefix apps/admin test')
-      && base.includes('github.event.pull_request.base.sha') && base.includes('github.event.before');
+      && steps.some(s => s.run === 'npm --prefix apps/admin test' && ['.', ''].includes(directory(s)));
   } catch {
     return false;
   }

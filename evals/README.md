@@ -4,7 +4,7 @@ Each Promptfoo trial starts in a fresh Git repo and checks consent, existing fil
 
 ## Quick start
 
-From `evals/`, use Node 24.15+, npm, Git, Bash, tar and Python 3.11+. Use trusted inputs because the grader runs generated scripts as your user.
+From `evals/`, use Node 24.15+, npm, Git, Bash, tar and Python 3.11+. The grader runs generated scripts as your user outside the agent sandbox. Use a disposable host for untrusted code.
 
 ```sh
 npm ci --ignore-scripts --no-audit --no-fund
@@ -12,7 +12,7 @@ npm test
 npm run simulate -- green-ts
 ```
 
-Simulation uses a scripted installer. For a live trial, sign in with the Codex CLI and run `EVAL_CHAT=1 npm run live -- mono-ts`. This uses model credits. Use `all` for every case or append a number to repeat a case.
+Simulation uses a scripted installer. For a live trial, sign in with the Codex CLI and run `EVAL_CHAT=1 npm run live -- mono-ts`. Live runs use model credits and default to Codex’s model selection. Set `EVAL_MODEL` to pin the same model across runs. Use `all` for every case or append a number to repeat a case.
 
 | Case | Expected setup |
 | --- | --- |

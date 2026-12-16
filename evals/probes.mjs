@@ -33,7 +33,16 @@ export async function probe({ root, kit, scope, enabled, broken, ci, initial, en
     ['--verify', ...(scope === '.' ? [] : ['--subdir', scope]), '.']);
   record('verify', verify.status === 0, verify.detail);
 
-  const check = () => run(join(root, scope, 'scripts/check'));
+  if (verify.status !== 0) return results;
+
+  function regularFile(file) {
+    const info = lstatSync(file, { throwIfNoEntry: false });
+    if (info?.isFile() && info.nlink === 1 && realpathSync(file) === file) return info;
+  }
+
+  const script = join(root, scope, 'scripts/check');
+  const check = () => regularFile(script) ? run(script)
+    : { status: null, output: '', detail: 'expected a regular check script inside the fixture' };
   const clean = check();
   record('clean', clean.status === 0, clean.detail);
   if (clean.status !== 0) return results;
@@ -48,9 +57,8 @@ export async function probe({ root, kit, scope, enabled, broken, ci, initial, en
 
   function mutate(path, edit) {
     const source = join(root, path);
-    const info = lstatSync(source, { throwIfNoEntry: false });
-    if (!source.startsWith(join(root, scope) + sep) || !info?.isFile() ||
-        info.nlink !== 1 || realpathSync(source) !== source) {
+    const info = regularFile(source);
+    if (!source.startsWith(join(root, scope) + sep) || !info) {
       return { status: null, detail: 'missing or unsafe source', output: '' };
     }
     const original = readFileSync(source, 'utf8');
@@ -60,6 +68,8 @@ export async function probe({ root, kit, scope, enabled, broken, ci, initial, en
     try {
       return check();
     } finally {
+      const current = regularFile(source);
+      if (current?.dev !== info.dev || current.ino !== info.ino) throw Error('Probe source replaced');
       writeFileSync(source, original);
     }
   }

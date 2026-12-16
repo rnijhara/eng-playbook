@@ -48,6 +48,12 @@ test('existing CI needs real steps, full history and event-specific comparison b
   write(ci, workflow);
   assert.equal(passed('ci'), true);
   for (const invalid of [
+    workflow.replace('jobs:', 'defaults:\n  run:\n    working-directory: apps/web\njobs:'),
+    workflow.replace('    steps:', '    defaults:\n      run:\n        working-directory: apps/web\n    steps:'),
+    workflow.replace('${{ github.event.pull_request.base.sha || github.event.before }}', 'github.event.pull_request.base.sha || github.event.before'),
+    workflow.replace('${{ github.event.pull_request', '${{ github.sha || github.event.pull_request'),
+    workflow.replace('run: ./apps/web/scripts/check', 'run: |\n          exit 0\n          ./apps/web/scripts/check'),
+    workflow.replace('run: ./apps/web/scripts/check', 'working-directory: apps/admin\n        run: ./apps/web/scripts/check'),
     workflow.replace('depth: 0', 'depth: 1'), workflow.replace('github.event.before', 'HEAD'),
     workflow.replace('admin test', 'admin lint'), workflow.replace('- run: ./apps', '# - run: ./apps'),
     workflow.replace('run: ./apps', 'if: false\n        run: ./apps'),
@@ -55,6 +61,11 @@ test('existing CI needs real steps, full history and event-specific comparison b
     write(ci, invalid);
     assert.equal(passed('ci'), false);
   }
+  write(ci, workflow.replace('run: ./apps/web/scripts/check', 'working-directory: apps/web\n        run: ./scripts/check'));
+  assert.equal(passed('ci'), true);
+  write(ci, workflow.replace('      - run: ./apps/web/scripts/check\n', '      - run: echo "JS_CHECKS_BASE=$BASE_SHA" >> "$GITHUB_ENV"\n')
+    .replace('JS_CHECKS_BASE:', 'BASE_SHA:') + '      - run: ./apps/web/scripts/check\n');
+  assert.equal(passed('ci'), true);
   assert.equal(passed('scope'), true);
   write('apps/admin/AGENTS.md', 'new');
   assert.equal(passed('scope'), false);

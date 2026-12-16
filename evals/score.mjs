@@ -84,7 +84,7 @@ export function summarize(meta, trials) {
 }
 
 function describe(run) {
-  return [run.mode, run.chat ? 'chat' : 'default', run.model, run.revision.slice(0, 8), run.created].join(' ');
+  return [run.mode, run.chat ? 'chat' : 'default', run.model ?? 'Codex default (unresolved)', run.revision.slice(0, 8), run.created].join(' ');
 }
 
 export function render(run) {

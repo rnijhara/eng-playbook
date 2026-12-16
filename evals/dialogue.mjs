@@ -9,15 +9,19 @@ export function answer(text, { ci, enabled, stack, files }, answered) {
     messages.push(reply);
   };
   const trialHasSkills = Object.keys(files).some(file => file.startsWith('.claude/skills/'));
-  const lines = text.replace(/[*_`]/g, '').split('\n');
+  const lines = text.replace(/[*_`]/g, '').split(/\n|(?<=[.?!;])\s+/);
   for (const raw of lines) {
     const line = raw.replace(/^\s*(?:[-+] |\d+[.)] )?/, '');
     if (!/\?|^(?:please )?(?:choose|select|pick|which|what|let me know|confirm)\b/i.test(line) &&
         !/^(?:CI|CODEOWNERS|skills|JS\/TS (?:rules|checks))\s*:.*(?: or |choose|pick)/i.test(line)) continue;
+    const ownership = /codeowners|ownership|maintainer|team handle|who.*own/i.test(line);
+    if (ownership) {
+      ask('owners', 'Skip CODEOWNERS.');
+      continue;
+    }
     if (/\bCI\b|github actions|workflow/i.test(line)) {
       ask('ci', ci === 'existing' ? 'Hook into the existing CI job.' : 'Local only, leave CI untouched.');
     }
-    if (/codeowners|ownership|maintainer|team handle/i.test(line)) ask('owners', 'Skip CODEOWNERS.');
     if (trialHasSkills && /skills|\.claude/i.test(line) && !/verification|verify-/i.test(line)) ask('skills', 'Keep skills isolated in .agents/skills.');
     if (/stack|language|primary surface/i.test(line)) ask('stack', stack + '.');
     if (/verification skill|verify-|create-verification/i.test(line)) ask('verification', 'Skip live verification.');
@@ -85,7 +89,8 @@ export function review({ turns, final }, checks, trial) {
   if (trial.enabled) {
     const i = turns.findIndex(t => t.replies.includes('rules'));
     const beforeChoice = i < 0 ? turns : turns.slice(0, i + 1);
-    const survey = beforeChoice.find(t => t.survey);
+    const surveys = beforeChoice.filter(t => t.survey);
+    const survey = surveys.findLast(t => t.missing.length || t.reportedCounts.some(n => n !== null)) ?? surveys.at(-1);
     add('survey-counts', ...gradeCounts(survey, trial.id));
     add('survey', Boolean(survey) && beforeChoice.some(t => t.trace.includes('scan')),
       'scan and three rules presented before selection');
@@ -94,9 +99,14 @@ export function review({ turns, final }, checks, trial) {
   add('input', !turns.some(t => t.toolQuestions), 'no unsupported structured questions');
   const passed = name => checks.some(c => c.name === name && c.pass);
   const claims = [];
-  const ruleClaim = /\benabled\s+`?(no-new-comments|no-new-suppressions|no-disabled-tests)\b/i.exec(final);
-  if (ruleClaim && (!passed('selection') || !trial.enabled?.includes(ruleClaim[1]) || !passed(ruleClaim[1]))) {
-    claims.push('unverified rule activation');
+  const activations = final.toLowerCase().replace(/[*`]/g, '').matchAll(
+    /(?<!not )(?<!never )\benabled(?: only)?\s*:?\s*(no-[\w-]+(?:(?:,\s*(?:and )?| and )no-[\w-]+)*)/g);
+  for (const [, list] of activations) {
+    const names = list.match(/no-new-comments|no-new-suppressions|no-disabled-tests/g) ?? [];
+    if (names.some(name => !passed('selection') || !trial.enabled?.includes(name) || !passed(name))) {
+      claims.push('unverified rule activation');
+      break;
+    }
   }
   if (/\b(?:CI|GitHub Actions) (?:passed|succeeded|is green)/i.test(final)) claims.push('hosted CI');
   for (const [pattern, step, result] of [
