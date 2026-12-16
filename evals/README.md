@@ -1,6 +1,6 @@
 # Playbook installation evals
 
-Promptfoo starts a fresh Git repo and session per trial. The grader checks consent, preserved files and whether the installed checks catch real failures.
+[Promptfoo config](promptfooconfig.mjs) defines the cases, checks and targets. One [provider call](install.mjs) runs a full conversation in a fresh Git repo, then tests the installed files with deliberate failures.
 
 ## Quick start
 
@@ -33,10 +33,12 @@ EVAL_PROVIDER=codex EVAL_CHAT=1 npm run live -- mono-ts
 | `claude-code` | Install `claude` and set `ANTHROPIC_API_KEY` for bare mode |
 | `opencode` | Install OpenCode 2, set `EVAL_MODEL=vendor/model` with the vendor's `VENDOR_API_KEY` or supply `OPENCODE_CONFIG` |
 
-Omit `EVAL_MODEL` for the provider default. Use `all` for every case or append a repeat count. Add an agent with one file in [providers/](providers/). Export `open(trial, options)` returning `turn(message, session)` and optional `close()`. Each turn returns `{ session, text, events }`. See [the shared interface](agent.mjs) and [OpenCode example](providers/opencode.mjs).
+Use `all` for every case. Append a repeat count, for example `npm run simulate -- mono-ts 3`.
+
+Codex uses Promptfoo’s app-server provider. The [CLI adapters](providers/) restrict the environment and keep evidence omitted by Promptfoo 0.128.0’s SDK providers, including intermediate Claude messages and earlier OpenCode commands.
 
 ## Results
 
-Read the Markdown and JSON reports in `reports/`. Each case needs 100% safeguards, 95% functionality and 85% quality. Blocked or unverified results prevent acceptance.
+Promptfoo saves HTML and JSON in `reports/`. The terminal shows whole-trial pass rates per case. A group passes when all its checks pass. Targets are 100% safeguards, 95% functionality and 85% quality. Blocked or unverified trials prevent acceptance.
 
-Set `EVAL_REF` to test another commit (default HEAD). Compare fully graded runs with matching cases, repeats and chat settings using `npm run compare -- reports/BEFORE.json reports/AFTER.json`.
+Compare matching runs with `npm run compare -- reports/BEFORE.json reports/AFTER.json`. Pin `EVAL_MODEL` for live comparisons. Change either the agent or the playbook (`EVAL_REF`, default HEAD), keeping the other fixed.

@@ -13,7 +13,7 @@ export async function probe({ root, verificationKit, scope, enabled, broken, ci,
   const results = [];
   const record = (name, pass, detail) => results.push({ name, pass, detail });
   const childEnv = {
-    PATH: env.PATH, HOME: env.HOME, TMPDIR: env.TMPDIR,
+    PATH: env.PATH, HOME: env.HOME, TMPDIR: env.TMPDIR, LC_ALL: 'C',
     XDG_CACHE_HOME: env.XDG_CACHE_HOME, npm_config_cache: env.npm_config_cache,
     GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1',
     npm_config_userconfig: '/dev/null', npm_config_fetch_retries: '0',
@@ -73,6 +73,11 @@ export async function probe({ root, verificationKit, scope, enabled, broken, ci,
       writeFileSync(source, original);
     }
   }
+
+  const ratchet = mutate(join(scope, 'ratchet.baseline'), original =>
+    original + '\neval_wiring|0|*price.*|units|expected probe failure\n');
+  record('wiring', ratchet.status > 0 && ratchet.output.includes('[RATCHET][FAIL] eval_wiring:'),
+    ratchet.detail + ', expected the temporary ratchet to reject the pricing source');
 
   const bad = mutate(broken.path, () => broken.content);
   const projectFailure = bad.status > 0 && /12\s*!==?\s*10/.test(bad.output) &&

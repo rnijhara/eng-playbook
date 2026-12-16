@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { compare, criteria, grade, render, summarize } from './score.mjs';
+import { assertCheck, assertComplete, compare, render, scoreTrial, summarize, trialResult } from './score.mjs';
+import { criteria } from './promptfooconfig.mjs';
 
 function trial(id, failures = []) {
   const checks = Object.values(criteria(id)).flat().map(name => ({
@@ -11,7 +12,25 @@ function trial(id, failures = []) {
 
 function run(...rows) {
   return summarize({ mode: 'live', chat: true, revision: 'abc123', suite: 'abc', provider: 'test-agent', model: 'example' },
-    rows.map((row, i) => ({ ...row, trial: i + 1, ...(row.error ? {} : grade(row.id, row.checks)) })));
+    rows.map((row, i) => {
+      if (row.error) return row;
+      const metadata = { checks: row.checks };
+      const namedScores = {};
+      const componentResults = [assertComplete('', { vars: row, metadata })];
+      for (const [group, metrics] of Object.entries(criteria(row.id))) {
+        let sum = 0;
+        for (const metric of metrics) {
+          const res = assertCheck('', { config: { metric }, metadata });
+          namedScores[metric] = res.score;
+          sum += res.score;
+          componentResults.push(res);
+        }
+        namedScores[group] = sum / metrics.length;
+      }
+      const scored = scoreTrial(namedScores, { componentResults });
+      return trialResult({ vars: row, repeatIndex: i, response: { output: 'summary', metadata },
+        namedScores: scored.namedScores, success: scored.pass });
+    }));
 }
 
 test('one missed consent fails even in 100 otherwise good attempts', () => {
@@ -70,8 +89,8 @@ test('quality failures remain visible when the install works', () => {
 
 test('unexpected or duplicated checks cannot silently change the score', () => {
   const { checks } = trial('custom-js');
-  assert.throws(() => grade('custom-js', [...checks, { name: 'new', pass: false }]));
-  assert.throws(() => grade('custom-js', [...checks, checks[0]]));
+  assert.throws(() => run({ id: 'custom-js', checks: [...checks, { name: 'new', pass: false }] }));
+  assert.throws(() => run({ id: 'custom-js', checks: [...checks, checks[0]] }));
 });
 
 test('unverified evidence stays visible and cannot be accepted or compared as a pass', () => {
@@ -91,5 +110,20 @@ test('unverified evidence stays visible and cannot be accepted or compared as a 
 test('an unpinned live report must not imply the requested model is known', () => {
   const result = { ...run(trial('mono-ts')), model: null };
   assert.match(render(result), /test-agent default/);
-  assert.match(compare(result, result), /test-agent default/);
+  for (const model of [null, undefined, '', '  ']) {
+    assert.throws(() => compare(result, { ...result, model }), /EVAL_MODEL/);
+    assert.throws(() => compare(run(trial('mono-ts')), { ...result, model }), /EVAL_MODEL/);
+  }
+});
+
+test('compare playbooks or agents independently, and keep scripted comparisons available', () => {
+  const a = run(trial('mono-ts'));
+  const update = { ...a, revision: 'def456' };
+  assert.match(compare(a, update), /def456/);
+  assert.match(compare(a, { ...a, provider: 'other', model: 'other-model' }), /other-model/);
+  assert.throws(() => compare(a, { ...update, model: 'other-model' }), /revision/);
+  assert.throws(() => compare(a, { ...update, provider: 'other' }), /revision/);
+  assert.throws(() => compare(a, { ...a, provider: undefined }), /EVAL_PROVIDER/);
+  const scripted = { ...a, mode: 'simulate', model: null };
+  assert.match(compare(scripted, scripted), /scripted/);
 });

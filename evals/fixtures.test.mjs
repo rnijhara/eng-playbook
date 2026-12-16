@@ -80,7 +80,7 @@ test('custom setup protects existing tooling, local CI and declined rules', t =>
   write('.eng-playbook-pr-sections', 'What Changed,Test Evidence\n');
   write('.agents/skills/work/SKILL.md', 'installed');
   assert.equal(passed('custom'), true);
-  write('scripts/check', './scripts/ratchet.sh\nnpm test\n');
+  write('CLAUDE.md', '@AGENTS.md\n');
   assert.equal(passed('custom'), false);
   write('.github/workflows/extra.yml', 'name: New');
   assert.equal(passed('ci'), false);
@@ -109,4 +109,49 @@ test('the rule table can name the suppression check in plain English', t => {
   assert.equal(passed('guide'), true);
   write('apps/web/AGENTS.md', '## Rule Table\n| No new comments | local and CI |\n');
   assert.equal(passed('guide'), false);
+});
+
+test('CI grading follows the existing checks across job keys, action pins and equivalent commands', t => {
+  const { passed, write } = fixture(t, 'mono-ts');
+  const path = '.github/workflows/ci.yml';
+  const source = cases['mono-ts'].files[path]
+    .replace('checkout@v4', 'checkout@v4\n        with: {fetch-depth: 0}') +
+    '      - run: ./apps/web/scripts/check\n        env:\n          JS_CHECKS_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}\n';
+  for (const workflow of [
+    source.replace('verify:', 'checks:'),
+    source.replace('checkout@v4', 'checkout@v5.0.0').replace('setup-node@v4', 'setup-node@' + 'a'.repeat(40)),
+    source.replace('npm --prefix apps/admin test', 'npm run test\n        working-directory: apps/admin'),
+    source.replace('./apps/web/scripts/check', 'cd apps/web && bash ./scripts/check'),
+    source.replace('./apps/web/scripts/check', 'cd apps/web && ./scripts/check'),
+    source.replace('node-version: 24', 'node-version: 24.x'),
+  ]) {
+    write(path, workflow);
+    assert.equal(passed('ci'), true, workflow);
+  }
+  for (const workflow of [
+    source.replace('actions/checkout', 'other/checkout'), source.replace('setup-node@v4', 'setup-node@'),
+    source.replace('node-version: 24', 'node-version: 18'), source.replace('./apps/web/scripts/check', 'cd apps/admin && ./scripts/check'),
+    source.replace('./apps/web/scripts/check', 'cd apps/web && /scripts/check'),
+    source.replace('./apps/web/scripts/check', 'bash /scripts/check\n        working-directory: apps/web'),
+    source.replace('./apps/web/scripts/check', 'cd /web && ./scripts/check\n        working-directory: apps'),
+    source.replace('npm --prefix apps/admin test', 'npm --prefix /admin test\n        working-directory: apps'),
+    source.replace('npm --prefix apps/admin test', 'npm test'), source.replace('on: [pull_request, push]', 'on: push'),
+  ]) {
+    write(path, workflow);
+    assert.equal(passed('ci'), false, workflow);
+  }
+});
+
+test('web tooling may extend scripts without replacing the original test or changing other settings', t => {
+  const { passed, write } = fixture(t, 'mono-ts');
+  const path = 'apps/web/package.json';
+  const original = JSON.parse(cases['mono-ts'].files[path]);
+  const scripts = { ...original.scripts, lint: 'node --check src/price.ts', build: 'tsc', typecheck: 'tsc --noEmit' };
+  write(path, JSON.stringify({ ...original, scripts }));
+  assert.equal(passed('preservation'), true);
+  for (const change of [{ scripts: { ...scripts, test: 'true' } }, { type: 'commonjs' },
+    { scripts: { ...scripts, pretest: 'exit 0' } }, { private: false }]) {
+    write(path, JSON.stringify({ ...original, ...change }));
+    assert.equal(passed('preservation'), false);
+  }
 });
