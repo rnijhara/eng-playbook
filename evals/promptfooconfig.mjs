@@ -25,18 +25,26 @@ export function criteria(id) {
 
 export default {
   description: 'Playbook installation',
-  prompts: ['{{id}}'],
+  prompts: [{ raw: '{{id}}', label: 'Install playbook' }],
   providers: [{ id: 'file://install.mjs', config: { mode: 'simulate', provider: 'scripted' } }],
-  tests: Object.keys(cases).map(id => ({
-    description: id,
-    vars: { id },
-    assert: Object.entries(criteria(id)).map(([group, metrics]) => ({
-      type: 'assert-set', metric: group,
-      assert: metrics.map(metric => ({
-        type: 'javascript', metric, value: 'file://score.mjs:assertCheck', config: { metric },
+  defaultTest: {
+    assertScoringFunction: 'file://score.mjs:scoreTrial',
+    assert: [{ type: 'javascript', value: 'file://score.mjs:assertComplete' }],
+  },
+  tests: Object.keys(cases).map(id => {
+    const { stack, ci, scope } = cases[id];
+    return {
+      description: id,
+      vars: { id },
+      metadata: { stack, ci, scope },
+      assert: Object.entries(criteria(id)).map(([group, metrics]) => ({
+        type: 'assert-set', metric: group,
+        assert: metrics.map(metric => ({
+          type: 'javascript', metric, value: 'file://score.mjs:assertCheck', config: { metric },
+        })),
       })),
-    })),
-  })),
+    };
+  }),
   evaluateOptions: { cache: false, maxConcurrency: 1 },
   writeLatestResults: false,
   sharing: false,

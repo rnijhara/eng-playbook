@@ -20,7 +20,7 @@ export function prepare(id, dir, revision = kitRevision()) {
   const kit = folder('eng-playbook');
   const env = {
     HOME: folder('home'), TMPDIR: folder('tmp'), XDG_CACHE_HOME: folder('cache'),
-    PATH: process.env.PATH, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1',
+    PATH: process.env.PATH, LC_ALL: 'C', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1',
     npm_config_cache: join(dir, 'cache/npm'), npm_config_fetch_retries: '0',
   };
   const git = (...args) => execFileSync('git', args, { cwd: join(import.meta.dirname, '..'), env });

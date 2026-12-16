@@ -1,17 +1,47 @@
 import { criteria, targets } from './promptfooconfig.mjs';
 
-export function assertCheck(output, { config }) {
-  const check = output.checks.find(c => c.name === config.metric);
+export function assertCheck(output, { config, metadata }) {
+  const checks = metadata?.checks ?? [];
+  const check = checks.find(c => c.name === config.metric);
   const pass = check?.pass === true;
   const detail = check?.detail ?? 'unproven, missing result';
   const reason = (check?.pass === null ? 'UNVERIFIED ' : '') + config.metric + ' · ' + detail;
   return { pass, score: Number(pass), reason };
 }
 
+export function assertComplete(output, { vars, metadata }) {
+  const checks = metadata?.checks;
+  if (!Array.isArray(checks)) return { pass: false, score: 0, reason: 'Missing trial check evidence' };
+  const expected = new Set(Object.values(criteria(vars.id)).flat());
+  const seen = new Set();
+  const bad = [];
+  for (const check of checks) {
+    if (!expected.has(check.name) || seen.has(check.name)) bad.push(check.name);
+    seen.add(check.name);
+  }
+  return bad.length
+    ? { pass: false, score: 0, reason: 'Unclassified or duplicate check: ' + [...new Set(bad)].join(', ') }
+    : { pass: true, score: 1, reason: 'All reported checks are classified and unique' };
+}
+
+export function scoreTrial(namedScores, { componentResults = [] } = {}) {
+  const scores = { ...namedScores };
+  for (const group of Object.keys(targets)) {
+    if (Object.hasOwn(scores, group)) scores[group] = Number(scores[group] === 1);
+  }
+  const failures = componentResults.filter(c => !c.pass && !c.metadata?.assertionSet);
+  const pass = failures.length === 0 && Object.keys(targets).every(g => !Object.hasOwn(scores, g) || scores[g] === 1);
+  const reason = pass ? 'All assertions passed' : failures.map(c => c.reason).filter(Boolean).join('; ') || 'Assertion failed';
+  return { pass, score: Number(pass), reason, namedScores: scores };
+}
+
 export function trialResult({ vars: { id }, repeatIndex = 0, response, error, namedScores, success }) {
   const row = { id, trial: repeatIndex + 1 };
-  if (!response?.output) return { ...row, error: error?.match(/^Trial blocked: ([a-zA-Z ]+)$/)?.[1] || 'provider error' };
-  const evidence = new Map(response.output.checks.map(c => [c.name, c]));
+  const reported = response?.metadata?.checks;
+  if (!Array.isArray(reported)) {
+    return { ...row, error: error?.match(/^Trial blocked: ([a-zA-Z ]+)$/)?.[1] || 'provider error' };
+  }
+  const evidence = new Map(reported.map(c => [c.name, c]));
   const groups = {};
   const checks = [];
   for (const [group, metrics] of Object.entries(criteria(id))) {
@@ -24,7 +54,7 @@ export function trialResult({ vars: { id }, repeatIndex = 0, response, error, na
     const uncertain = measured.some(c => c.pass === null) && !measured.some(c => c.pass === false);
     groups[group] = uncertain ? null : namedScores[group] === 1;
   }
-  if (evidence.size !== response.output.checks.length || response.output.checks.some(c => !Object.hasOwn(namedScores, c.name) || c.name in groups)) {
+  if (evidence.size !== reported.length || reported.some(c => !Object.hasOwn(namedScores, c.name) || c.name in groups)) {
     throw Error('Unclassified check');
   }
   const values = Object.values(groups);

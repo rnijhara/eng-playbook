@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assertCheck, compare, render, summarize, trialResult } from './score.mjs';
+import { assertCheck, assertComplete, compare, render, scoreTrial, summarize, trialResult } from './score.mjs';
 import { criteria } from './promptfooconfig.mjs';
 
 function trial(id, failures = []) {
@@ -14,13 +14,22 @@ function run(...rows) {
   return summarize({ mode: 'live', chat: true, revision: 'abc123', suite: 'abc', provider: 'test-agent', model: 'example' },
     rows.map((row, i) => {
       if (row.error) return row;
+      const metadata = { checks: row.checks };
       const namedScores = {};
+      const componentResults = [assertComplete('', { vars: row, metadata })];
       for (const [group, metrics] of Object.entries(criteria(row.id))) {
-        for (const metric of metrics) namedScores[metric] = assertCheck(row, { config: { metric } }).score;
-        namedScores[group] = Math.min(...metrics.map(name => namedScores[name]));
+        let sum = 0;
+        for (const metric of metrics) {
+          const res = assertCheck('', { config: { metric }, metadata });
+          namedScores[metric] = res.score;
+          sum += res.score;
+          componentResults.push(res);
+        }
+        namedScores[group] = sum / metrics.length;
       }
-      return trialResult({ vars: row, repeatIndex: i, response: { output: row }, namedScores,
-        success: Object.values(namedScores).every(Boolean) });
+      const scored = scoreTrial(namedScores, { componentResults });
+      return trialResult({ vars: row, repeatIndex: i, response: { output: 'summary', metadata },
+        namedScores: scored.namedScores, success: scored.pass });
     }));
 }
 

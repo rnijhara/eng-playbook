@@ -12,7 +12,7 @@ const kit = join(import.meta.dirname, '..');
 function install(t) {
   const root = mkdtempSync(join(tmpdir(), 'probe-test-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  execFileSync(join(kit, 'scripts/init-repo.sh'), [root]);
+  execFileSync(join(kit, 'scripts/init-repo.sh'), [root], { env: { ...process.env, LC_ALL: 'C' } });
   return root;
 }
 

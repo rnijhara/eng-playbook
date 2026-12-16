@@ -13,7 +13,7 @@ export async function probe({ root, verificationKit, scope, enabled, broken, ci,
   const results = [];
   const record = (name, pass, detail) => results.push({ name, pass, detail });
   const childEnv = {
-    PATH: env.PATH, HOME: env.HOME, TMPDIR: env.TMPDIR,
+    PATH: env.PATH, HOME: env.HOME, TMPDIR: env.TMPDIR, LC_ALL: 'C',
     XDG_CACHE_HOME: env.XDG_CACHE_HOME, npm_config_cache: env.npm_config_cache,
     GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1',
     npm_config_userconfig: '/dev/null', npm_config_fetch_retries: '0',

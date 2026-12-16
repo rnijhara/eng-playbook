@@ -11,8 +11,10 @@ if (mode === 'compare') {
   if (!choice || !repeat) throw Error('Expected compare before.json after.json');
   const report = file => {
     const { config, results } = read(file);
-    if (!config?.providers?.[0]?.config?.suite) throw Error('Expected a Promptfoo JSON report from this runner.');
-    return summarize(config.providers[0].config, results.results.map(trialResult));
+    const tags = config?.tags;
+    if (!tags?.suite) throw Error('Expected a Promptfoo JSON report from this runner.');
+    const meta = { ...tags, chat: tags.chat === 'true', model: tags.model || null };
+    return summarize(meta, results.results.map(trialResult));
   };
   console.log(compare(report(choice), report(repeat)));
 } else {
@@ -52,9 +54,21 @@ async function run(tests, count) {
   if (meta.model && !/^[\w][\w./:#-]*$/.test(meta.model)) throw Error('Invalid model name');
   const { evaluate } = await import('promptfoo');
   const base = 'reports/' + meta.created.replaceAll(':', '-') + '-' + mode;
+  const { suite: hash, created, ...providerConfig } = meta;
+  const agentLabel = mode === 'live'
+    ? [meta.provider, meta.model ?? 'default', meta.chat ? 'chat' : 'default'].join(' ')
+    : 'scripted';
+  const tags = {
+    mode: meta.mode, provider: meta.provider, chat: String(meta.chat),
+    model: meta.model ?? '', revision: meta.revision, suite: hash, created,
+  };
   await evaluate({
+    ...suite,
+    description: `${suite.description} · ${agentLabel} · ${meta.revision.slice(0, 8)}`,
+    tags,
     outputPath: [base + '.json', base + '.html'],
-    ...suite, tests, providers: [{ ...suite.providers[0], config: meta }],
+    tests,
+    providers: [{ ...suite.providers[0], config: providerConfig }],
   }, { ...suite.evaluateOptions, repeat: count, showProgressBar: false });
   const exported = read(base + '.json');
   exported.config.basePath = '.';
