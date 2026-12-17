@@ -4,6 +4,7 @@
   "type": "module",
   "engines": { "node": ">=24" },
   "scripts": {
+    "lint": "eslint .",
     "test": "node --test *.test.mjs",
     "simulate": "node run.mjs simulate",
     "live": "node run.mjs live",
@@ -13,5 +14,10 @@
     "promptfoo": "0.128.0",
     "typescript": "5.9.3",
     "yaml": "2.8.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.17.0",
+    "globals": "17.15.0"
   }
 }

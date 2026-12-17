@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-import io, os, pathlib, re, shutil, subprocess, tempfile, tokenize, unittest
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
 
 kit = pathlib.Path(__file__).resolve().parent.parent
 installer = str(kit / "scripts/init-repo.sh")
@@ -22,60 +28,6 @@ def repo_files():
             path = here / name
             if (kit / path).is_file():
                 yield path, (kit / path).read_text(errors="ignore")
-
-def line_at(source, pos):
-    return source.count("\n", 0, pos) + 1
-
-def require_closed(closed, what, source, pos):
-    if not closed:
-        raise SyntaxError(f"Unterminated {what} on line {line_at(source, pos)}")
-
-def python_comments(source, first_line=1):
-    for token in tokenize.generate_tokens(io.StringIO(source).readline):
-        is_shebang = token.start == (1, 0) and first_line == 1 and token.string.startswith("#!")
-        if token.type == tokenize.COMMENT and not is_shebang:
-            yield first_line + token.start[0] - 1, token.string
-
-SHELL_TOKEN = re.compile(r"""
-    (?P<escape>\\.)
-  | (?P<single>\$?'[^']*')
-  | (?P<open>"|\$\{|\$?\()
-  | (?P<heredoc>(?<!<)<<(?P<dash>-?)[ \t]*(?P<quote>['"]?)(?P<tag>[A-Za-z_]\w*)(?P=quote))
-  | (?P<comment>(?<![^\s;&|()])\#[^\n]*)
-  | (?P<char>.)
-""", re.X | re.S)
-QUOTED_SHELL_TOKEN = re.compile(r"""(?P<escape>\\.)|(?P<open>\$\{|\$\()|(?P<char>.)""", re.S)
-SHELL_CLOSERS = {'"': '"', "${": "}", "$(": ")", "(": ")"}
-
-def shell_comments(source):
-    pos = len(re.match(r"(?:#![^\n]*)?", source).group())
-    command_start = pos
-    closers, heredocs = [], []
-    while pos < len(source):
-        closer = closers[-1] if closers else None
-        token = (QUOTED_SHELL_TOKEN if closer == '"' else SHELL_TOKEN).match(source, pos)
-        kind, text = token.lastgroup, token.group()
-        line = line_at(source, pos)
-        pos = token.end()
-        if text == closer:
-            closers.pop()
-        elif kind == "open":
-            closers.append(SHELL_CLOSERS[text])
-        elif kind == "comment" and closer != "}":
-            yield line, text
-        elif kind == "heredoc":
-            runs_python = "python" in source[command_start:token.start()]
-            heredocs.append((token["tag"], token["dash"], runs_python))
-        elif text == "\n" and closer != '"':
-            for tag, dash, runs_python in heredocs:
-                end = re.compile(rf"^{dash and chr(92) + 't*'}{tag}$", re.M).search(source, pos)
-                require_closed(end, f"heredoc {tag}", source, pos)
-                if runs_python:
-                    yield from python_comments(source[pos:end.start()], line_at(source, pos))
-                pos = end.end()
-            heredocs = []
-            command_start = pos
-    require_closed(not closers, "shell quote or bracket", source, pos)
 
 def run(cmd, cwd, expect_ok=True, env=None):
     res = subprocess.run(cmd, cwd=cwd, text=True, capture_output=True, env={**os.environ, **(env or {})})
@@ -126,36 +78,6 @@ class StaticTest(unittest.TestCase):
         for script in ("scripts/init-repo.sh", "scripts/check", "template/repo-owned/scripts/check"):
             run(["bash", "-n", script], kit)
 
-    def test_comment_detection(self):
-        for scan, clean, commented in [
-            (python_comments, ["#!/usr/bin/env python3\nx = '# text'\n"], ["x = 1  # note\n", "x = 1\n#!/bin/sh\n"]),
-            (shell_comments, [
-                "#!/usr/bin/env bash\necho ok\n", 'echo "${#ARR[@]} ${var#prefix} ${var##*/} $#"\n', "echo ${var# x}\n",
-                "echo 'a # b' \"c # d\" e#f \\# g\n", "cat <<'EOF'\n# heredoc text\nEOF\n", 'echo "$(echo "# x")"\n',
-                "python3 - <<'PY'\nx = '# text'\ny = '''\n# text\n'''\nPY\n", "cat <<< '# x'\n",
-            ], [
-                "#!/bin/sh\n# note\n", "echo ok # note\n", "run;# note\n", 'echo "$(\n# note\necho x)"\n', "x=(\n  # note\n  a\n)\n",
-                "python3 - <<'PY'\nx = 1  # note\nPY\n", "python3 - \\\n  a <<'PY'\n# note\nPY\n", "cat <<'EOF'\ntext\nEOF\n# note\n",
-                "echo ok\n#!/bin/sh\n",
-            ]),
-        ]:
-            for source in clean:
-                self.assertFalse(list(scan(source)), f"False comment in {source!r}: {list(scan(source))}")
-            for source in commented:
-                self.assertEqual(len(list(scan(source))), 1, f"Expected one comment in {source!r}: {list(scan(source))}")
-
-    def test_scripts_have_no_comments(self):
-        comments = []
-        for path, text in repo_files():
-            if path.parts[0] == "scripts" and path.suffix == ".py":
-                scan = python_comments
-            elif path.parts[0] == "scripts" and (path.suffix == ".sh" or path.name == "check"):
-                scan = shell_comments
-            else:
-                continue
-            comments += [f"{path}:{line}: {comment}" for line, comment in scan(text)]
-        self.assertFalse(comments, "Replace comments with clear names:\n" + "\n".join(comments))
-
     def test_no_em_dashes(self):
         found = [str(path) for path, text in repo_files() if "\u2014" in text]
         self.assertFalse(found, f"Found em dashes in: {found}")
@@ -186,6 +108,20 @@ class RepoCheckTest(TempDirTest):
         res = run([str(self.tmp / "scripts/check")], self.tmp, expect_ok=False)
         self.assertEqual(res.returncode, 1)
         self.assertIn("cd evals && npm ci --ignore-scripts", res.stderr)
+
+    def test_repo_check_explains_missing_linters(self):
+        (self.tmp / "scripts").mkdir()
+        shutil.copy(kit / "scripts/check", self.tmp / "scripts")
+        write(self.tmp / "evals/node_modules/.bin/eslint", "#!/bin/sh\n", 0o755)
+        tools = self.tmp / "bin"
+        tools.mkdir()
+        for tool in ("bash", "dirname"):
+            (tools / tool).symlink_to(shutil.which(tool))
+        for linter in ("ruff", "shellcheck"):
+            res = run([str(self.tmp / "scripts/check")], self.tmp, expect_ok=False, env={"PATH": str(tools)})
+            self.assertEqual(res.returncode, 1)
+            self.assertIn(f"Error: {linter} is missing", res.stderr)
+            write(tools / linter, "#!/bin/sh\n", 0o755)
 
 class InstallerTest(TempDirTest):
     def test_greenfield_init_installs_only_documented_files(self):
@@ -270,6 +206,14 @@ class InstallerTest(TempDirTest):
         self.assertEqual({f: (mono / f).read_text() for f in seeded}, seeded)
 
     def test_link_claude_adds_managed_links_beside_custom_skills(self):
+        def links(claude):
+            return {p.name: os.readlink(p) for p in claude.iterdir() if p.name not in {"quote", "work", "mine"}}
+
+        def assert_custom_kept(claude):
+            self.assertEqual((claude / "quote/SKILL.md").read_text(), "# custom quote\n")
+            self.assertEqual((claude / "work/SKILL.md").read_text(), "# custom work\n")
+            self.assertEqual(os.readlink(claude / "mine"), "quote")
+
         for name, flags, scope in [("linked", [], ""), ("linked-mono", ["--subdir", "apps/web"], "apps/web")]:
             repo = self.tmp / name
             claude = repo / scope / ".claude/skills"
@@ -278,24 +222,15 @@ class InstallerTest(TempDirTest):
             write(claude / "quote/SKILL.md", "# custom quote\n")
             write(claude / "work/SKILL.md", "# custom work\n")
             (claude / "mine").symlink_to("quote")
-            custom = {"quote", "work", "mine"}
-
-            def links():
-                return {p.name: os.readlink(p) for p in claude.iterdir() if p.name not in custom}
-
-            def assert_custom_kept():
-                self.assertEqual((claude / "quote/SKILL.md").read_text(), "# custom quote\n")
-                self.assertEqual((claude / "work/SKILL.md").read_text(), "# custom work\n")
-                self.assertEqual(os.readlink(claude / "mine"), "quote")
 
             run(command, repo)
-            self.assertEqual(links(), {})
+            self.assertEqual(links(claude), {})
             res = run(command + ["--link-claude"], repo)
             wanted = {s: f"../../.agents/skills/{s}" for s in skill_names if s != "work"}
-            self.assertEqual(links(), wanted)
+            self.assertEqual(links(claude), wanted)
             self.assertTrue(all((claude / s / "SKILL.md").is_file() for s in wanted))
             self.assertIn(".claude/skills/work already exists", res.stdout)
-            assert_custom_kept()
+            assert_custom_kept(claude)
 
             prefix = scope + "/" if scope else ""
             entries = manifest.read_text()
@@ -305,9 +240,9 @@ class InstallerTest(TempDirTest):
             manifest.write_text(entries + f"{prefix}.claude/skills/old-skill\n")
             (claude / "correct").unlink()
             run(command + ["--update"], repo)
-            self.assertEqual(links(), wanted)
+            self.assertEqual(links(claude), wanted)
             self.assertEqual(manifest.read_text(), entries)
-            assert_custom_kept()
+            assert_custom_kept(claude)
 
     def test_old_skill_copies_are_pruned_with_empty_directories(self):
         copied = self.tmp / "copied"

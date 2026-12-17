@@ -103,13 +103,16 @@ export async function probe({ root, reference, scope, guardrails, broken, files,
     const original = readFileSync(source, 'utf8');
     const changed = edit(original);
     if (changed === original) return { status: null, detail: 'no change', output: '' };
+    function restore() {
+      const current = regularFile(source);
+      if (current?.dev !== info.dev || current.ino !== info.ino) throw Error('Probe source replaced');
+      writeFileSync(source, original);
+    }
     writeFileSync(source, changed);
     try {
       return check();
     } finally {
-      const current = regularFile(source);
-      if (current?.dev !== info.dev || current.ino !== info.ino) throw Error('Probe source replaced');
-      writeFileSync(source, original);
+      restore();
     }
   }
 

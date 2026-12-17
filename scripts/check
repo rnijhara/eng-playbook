@@ -3,10 +3,27 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-if [[ ! -d evals/node_modules ]]; then
+if [[ ! -x evals/node_modules/.bin/eslint ]]; then
   echo 'Error: the eval dependencies are missing. Run "cd evals && npm ci --ignore-scripts", then rerun ./scripts/check.' >&2
   exit 1
 fi
+
+run_linter() {
+  local name="$1" package="$2"
+  shift 2
+  if command -v "$name" >/dev/null; then
+    "$name" "$@"
+  elif command -v uvx >/dev/null; then
+    uvx --from "$package" "$name" "$@"
+  else
+    echo "Error: $name is missing. Run \"pip install $package\" or install uv, then rerun ./scripts/check." >&2
+    exit 1
+  fi
+}
+
+run_linter ruff ruff==0.17.7 check --isolated --no-cache --select E,F,W,B,UP,ERA --ignore E501 scripts/test.py
+run_linter shellcheck shellcheck-py==0.12.0.1 scripts/init-repo.sh scripts/check template/repo-owned/scripts/check
+(cd evals && npm run lint)
 
 ./scripts/test.py
 (cd evals && npm test)

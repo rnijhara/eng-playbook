@@ -115,7 +115,7 @@ Expected answer: `./scripts/check` and `.agents/skills/work/playbooks/bug-fix.md
 
 ## Working on This Kit
 
-Run `./scripts/check` before opening a PR. It tests the installer and the [install evals](evals/README.md), and CI runs the same command. Install the eval dependencies once with `cd evals && npm ci --ignore-scripts`.
+Run `./scripts/check` before opening a PR. It tests the installer and the [install evals](evals/README.md), and CI runs the same command. Install the eval dependencies once with `cd evals && npm ci --ignore-scripts`. Linting also needs `ruff` and `shellcheck`, or `uv` to fetch them.
 
 ---
 

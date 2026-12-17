@@ -26,4 +26,5 @@ jobs:
           python-version: '3.x'
       - run: npm ci --ignore-scripts
         working-directory: evals
+      - run: pip install ruff==0.17.7 shellcheck-py==0.12.0.1
       - run: ./scripts/check
