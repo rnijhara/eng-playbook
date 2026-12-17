@@ -89,10 +89,10 @@ test('only an unconditional scripts/check run with passing output is evidence', 
   const reported = 'npm test; cd apps/web && ./scripts/check; echo "exit $?"';
   assert.equal(await ran(reported, pass + 'exit 0\n'), true);
   assert.equal(await ran(reported, pass + 'exit 1\n'), false);
-  for (const output of ['', 'ok', 'ℹ pass 1\nℹ fail 1\n', 'echo "check: OK"']) {
+  for (const output of ['', 'ok', 'ℹ pass 1\nℹ fail 1\n', 'check: OK\n']) {
     assert.equal(await ran('./apps/web/scripts/check', output), false, output);
   }
-  for (const output of ['Ran 1 test in 0.000s\n\nOK\n', '1 passed in 0.01s', 'check: OK\n']) {
+  for (const output of ['Ran 1 test in 0.000s\n\nOK\n', '1 passed in 0.01s']) {
     assert.equal(await ran('./apps/web/scripts/check', output), true, output);
   }
   assert.equal(await ran('./apps/web/scripts/check', pass, false), false);

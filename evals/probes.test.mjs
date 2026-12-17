@@ -44,6 +44,15 @@ fi
   assert.equal(readFileSync(join(root, broken.contract), 'utf8'), 'export {};\n');
 });
 
+test('the installed check fails until it is wired', async t => {
+  const trial = install(t);
+  const broken = { path: 'price.ts', content: '' };
+  const clean = async () => result(await probe({ ...trial, broken, guardrails: {} }), 'clean');
+  assert.deepEqual(await clean(), { name: 'clean', pass: false, detail: 'exit 1' });
+  writeFileSync(join(trial.root, 'scripts/check'), '#!/bin/sh\nexit 0\n');
+  assert.equal((await clean()).pass, true);
+});
+
 test('selected guardrails need a diagnostic at the violation, in compiler or ESLint format', async t => {
   const trial = install(t);
   const broken = { path: 'price.ts', content: 'export const price = 6;\n' };

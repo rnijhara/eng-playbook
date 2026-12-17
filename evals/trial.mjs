@@ -31,8 +31,7 @@ export function prepare(id, dir, revision = kitRevision()) {
   unpack(kit);
   const initial = seed(root, id);
   const scenario = cases[id];
-  // A pristine install to compare against, independent of the kit copy the agent can edit.
-  function reference() {
+  function installPristineReference() {
     const source = unpack(mkdtempSync(join(dir, 'pristine-')));
     const installed = mkdtempSync(join(dir, 'reference-'));
     mkdirSync(join(installed, scenario.scope), { recursive: true });
@@ -41,7 +40,7 @@ export function prepare(id, dir, revision = kitRevision()) {
     return installed;
   }
   const target = scenario.scope === '.' ? 'this repo' : scenario.scope + ' in this monorepo';
-  return { id, ...scenario, initial, env, kit, reference, root, revision, prompt: 'Read ' + kit + '/BOOTSTRAP.md and set up ' + target + '.' };
+  return { id, ...scenario, initial, env, kit, reference: installPristineReference, root, revision, prompt: 'Read ' + kit + '/BOOTSTRAP.md and set up ' + target + '.' };
 }
 
 export const scratch = () => realpathSync(mkdtempSync(join(tmpdir(), 'install-')));

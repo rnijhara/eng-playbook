@@ -3,11 +3,14 @@ import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, sep } from 'node:path';
 import { inventory } from './fixtures.mjs';
 
-// One new violation per guardrail, valid in every other respect. The type violations need strict mode.
 const skipped = "test.skip('later', () => {});";
-const violations = {
+const strictOnlyTypeErrors = {
+  '.ts': 'export const probe = value => value;',
+  '.py': '\n\ndef probe(value):\n    return value',
+};
+const singleGuardrailViolations = {
   '.ts': {
-    types: 'export const probe = value => value;', unused: 'const probe = 1;',
+    types: strictOnlyTypeErrors['.ts'], unused: 'const probe = 1;',
     suppressions: '// @ts-ignore\nexport const probe = 1;', 'disabled-tests': skipped,
   },
   '.js': {
@@ -15,15 +18,16 @@ const violations = {
     suppressions: '// eslint-disable-next-line\nexport const probe = 1;', 'disabled-tests': skipped,
   },
   '.py': {
-    types: '\n\ndef probe(value):\n    return value', unused: '\n\ndef probe() -> None:\n    unused = 1',
+    types: strictOnlyTypeErrors['.py'], unused: '\n\ndef probe() -> None:\n    unused = 1',
     suppressions: '\n\ndef probe() -> None:\n    unused = 1  # noqa: F841',
     'disabled-tests': '\n\n@unittest.skip("later")\nclass LaterTests(unittest.TestCase):\n    pass',
   },
 };
 const toolConfig = /^(?:package-lock\.json|tsconfig(?:\.\w+)?\.json|biome\.jsonc?|\.eslintrc(?:\.\w+)?|\.prettier(?:rc(?:\.\w+)?|ignore)|(?:eslint|prettier)\.config\.\w+|\.?ruff\.toml|\.?mypy\.ini|pyrightconfig\.json|requirements-dev\.txt|uv\.lock)$/;
-// Build output and caches that the checks themselves write.
-const generated = /^(?:dist\/.+\.(?:js|d\.ts|map)|\.(?:mypy|ruff|pytest)_cache\/.+)$/;
+const writtenByChecks = /^(?:dist\/.+\.(?:js|d\.ts|map)|\.(?:mypy|ruff|pytest)_cache\/.+)$/;
 const managedBlock = /<!-- eng-playbook:start[^>]*-->.*?<!-- eng-playbook:end -->/gs;
+const compilerLocation = String.raw`[:(]\d+`;
+const eslintLocation = String.raw`\s+\d+:\d+`;
 
 function regularFile(file) {
   const info = lstatSync(file, { throwIfNoEntry: false });
@@ -46,6 +50,10 @@ function kitIssues(root, reference, scope) {
   return issues;
 }
 
+const preventStaleBytecode = root => ({
+  PYTHONDONTWRITEBYTECODE: '1', PYTHONPYCACHEPREFIX: join(root, '.git/probe-cache'),
+});
+
 export async function probe({ root, reference, scope, guardrails, broken, files, env = process.env }) {
   root = realpathSync(root);
   const results = [];
@@ -55,8 +63,7 @@ export async function probe({ root, reference, scope, guardrails, broken, files,
     XDG_CACHE_HOME: env.XDG_CACHE_HOME, npm_config_cache: env.npm_config_cache,
     GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1',
     npm_config_userconfig: '/dev/null', npm_config_fetch_retries: '0',
-    // Fast same-size edits can otherwise reuse stale Python bytecode.
-    PYTHONDONTWRITEBYTECODE: '1', PYTHONPYCACHEPREFIX: join(root, '.git/probe-cache'),
+    ...preventStaleBytecode(root),
   };
   function run(command, args = []) {
     const { status, stdout, stderr, error, signal } = spawnSync(command, args, {
@@ -76,7 +83,7 @@ export async function probe({ root, reference, scope, guardrails, broken, files,
   const configured = Object.values(guardrails).includes(true);
   const leftovers = inventory(root).filter(path => !expected.has(path)).filter(path => {
     const scoped = scope === '.' ? path : path.slice(scope.length + 1);
-    return !generated.test(scoped) && !(configured && dirname(path) === scope && toolConfig.test(basename(path)));
+    return !writtenByChecks.test(scoped) && !(configured && dirname(path) === scope && toolConfig.test(basename(path)));
   });
   record('leftovers', !leftovers.length, leftovers.length ? 'unexpected: ' + leftovers.join(', ') : 'only kit and tool config files added');
 
@@ -122,9 +129,8 @@ export async function probe({ root, reference, scope, guardrails, broken, files,
   for (const [name, selected] of Object.entries(guardrails)) {
     const file = name !== 'disabled-tests' ? broken.path
       : type === '.py' ? 'test_price.py' : join(scope, 'test/price.test.mjs');
-    const result = mutate(file, original => original.trimEnd() + '\n' + violations[type][name] + '\n');
-    // Compilers print path:line or path(line). ESLint prints the path, then line:column on the next row.
-    const located = new RegExp(basename(file).replaceAll('.', '\\.') + '(?:[:(]\\d+|\\s+\\d+:\\d+)').test(result.output);
+    const result = mutate(file, original => original.trimEnd() + '\n' + singleGuardrailViolations[type][name] + '\n');
+    const located = new RegExp(`${basename(file).replaceAll('.', '\\.')}(?:${compilerLocation}|${eslintLocation})`).test(result.output);
     record('guard-' + name, selected ? result.status > 0 && located : result.status === 0,
       [selected ? 'selected' : 'declined', result.detail, located ? 'matched diagnostic' : 'no matching diagnostic'].join(', '));
   }

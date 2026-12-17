@@ -52,6 +52,8 @@ Run `init-repo.sh` from `eng-playbook` (never copy or hand-write kit-owned files
 
 Add `--link-claude` only if the user chose it.
 
+If it stops because an earlier kit version left files that no longer ship, show the user the list and rerun with `--update` only if they agree to the removal.
+
 ## Step 4A: Brownfield repo (existing code & history)
 
 1. **Wire `./<scope>scripts/check`:** Run the repo's real non-mutating lint, format check, typecheck, test, and build commands. If `package.json`'s `lint` script mutates files (`--fix`), call the read-only form in `scripts/check` and flag it as a follow-up. If the repo already has a `scripts/check`, keep its commands.
@@ -68,7 +70,7 @@ Add `--link-claude` only if the user chose it.
 
 1. **Establish clean boundaries from Commit #1:** Keep pure domain logic and core types separate from routes, UI, and framework/IO adapters.
 2. **Configure the chosen guardrails** in the stack's native linter and typechecker. With zero legacy debt, ban bad patterns outright.
-3. **Wire `./<scope>scripts/check`:** Connect the lint, typecheck, test, and build commands.
+3. **Wire `./<scope>scripts/check`:** Connect the lint, typecheck, test, and build commands. The installed file fails until you replace its placeholder.
 4. **Write a lean `<scope>AGENTS.md` (<40 lines, zero folder map):** 1-line summary, Commands, and a Rule Table pointing to the real native enforcers plus `./scripts/check`. Remove `## Non-Obvious Gotchas` if empty.
 5. **Quick human review:** Same as Step 4A.
 

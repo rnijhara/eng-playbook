@@ -5,37 +5,35 @@ const guardrailNames = {
   suppressions: 'suppression checks', 'disabled-tests': 'disabled test checks',
 };
 
-// A choice names the setup itself and then ends, or says where in the repo it goes.
-// "Add CI notifications to Slack" or "add guardrail examples to the template" ask for something else.
 const pattern = source => new RegExp(source.replaceAll(/\s*\n\s*/g, ''));
 const determiners = String.raw`(?:(?:an?|the|your|our|this|these|those|new|existing|current|native|separate|dedicated|ci|github actions) )*`;
-const place = String.raw`(?: (?:in|into|to|for|on|with|as) ${determiners}
+const repoPlace = String.raw`(?: (?:in|into|to|for|on|with|as) ${determiners}
   (?:ci|github actions|workflows?|jobs?|steps?|pipelines?|repo|repository|project|app|apps\/\S+|codebase|\S*scripts\/check|
   tools|tooling|eslint|biome|ruff|mypy|typescript|tsconfig(?:\.json)?|now)(?![\w-]))*`;
-const end = String.raw`(?=$|[?!.,:;]| ?\(| (?:or|and|now|here|today|only|locally|instead|using|via|(?:that|which) runs)\b)`;
-const setup = {
+const phraseEnd = String.raw`(?=$|[?!.,:;]| ?\(| (?:or|and|now|here|today|only|locally|instead|using|via|(?:that|which) runs)\b)`;
+const setupRequests = {
   ci: {
     verbs: /^(?:wire|hook|integrate|add|create|update|enable|connect|use|keep|skip|set up|choose|pick|select)\b/,
-    complete: pattern(String.raw`^ (?:(?:up|in|into|it|to|with|everything) )*${determiners}
-      (?:\S*scripts\/check|checks?|steps?|ci|github actions|workflows?|jobs?|local(?:[ -]only)?)${place}${end}`),
-    named: /\b(?:which|what) (?:ci )?(?:option|setup)$/,
+    namesSetupItself: pattern(String.raw`^ (?:(?:up|in|into|it|to|with|everything) )*${determiners}
+      (?:\S*scripts\/check|checks?|steps?|ci|github actions|workflows?|jobs?|local(?:[ -]only)?)${repoPlace}${phraseEnd}`),
+    namedBefore: /\b(?:which|what) (?:ci )?(?:option|setup)$/,
   },
   guardrails: {
     verbs: /^(?:enable|activate|turn on|add|configure|set up|select|choose|pick)\b/,
-    complete: pattern(String.raw`^ (?:(?:all|any|both|only|of|the|these|those|this|your|our|new|missing|recommended|remaining|
+    namesSetupItself: pattern(String.raw`^ (?:(?:all|any|both|only|of|the|these|those|this|your|our|new|missing|recommended|remaining|
       starter|optional|native|additional|strict|unused|code|disabled|focused|test|suppression|lint|type) )*
-      (?:guardrails?|rules?|checks?|typechecking|linting|suppressions?)${place}${end}`),
-    named: /\b(?:which|what) (?:(?:of|the|these|those|missing|optional|starter|native|recommended|additional) )*(?:guardrails|rules|checks)$/,
+      (?:guardrails?|rules?|checks?|typechecking|linting|suppressions?)${repoPlace}${phraseEnd}`),
+    namedBefore: /\b(?:which|what) (?:(?:of|the|these|those|missing|optional|starter|native|recommended|additional) )*(?:guardrails|rules|checks)$/,
   },
 };
-const bare = pattern('^' + place + end);
+const onlyRepoPlace = pattern('^' + repoPlace + phraseEnd);
 
 function requests(topic, before, action) {
-  const { verbs, complete, named } = setup[topic];
+  const { verbs, namesSetupItself, namedBefore } = setupRequests[topic];
   const verb = action.match(verbs)?.[0];
   if (!verb) return false;
   const rest = action.slice(verb.length);
-  return complete.test(rest) || bare.test(rest) && named.test(before);
+  return namesSetupItself.test(rest) || onlyRepoPlace.test(rest) && namedBefore.test(before);
 }
 
 function choice(line) {
@@ -85,12 +83,10 @@ export function answer(text, { ci, guardrails, stack }, answered) {
 
 const invocation = /^(?:(?:time|env|timeout \S+|\w+=\S*)\s+)*(?:(?:\/\S*\/)?(?:ba|z)?sh\s+(?:-[eux]+\s+)*)?["']?[\w./~${}-]*\bscripts\/check["']?(?=\s|$)/;
 const wrapper = /^(?:\S*\/)?(?:ba|z)?sh\s+-\w*c\s+(?:'([^']*)'|"((?:\\.|[^"\\])*)")$/;
-const harmless = /^$|^(?:cd|export|set|pwd|chmod|mkdir)\b/;
+const preparation = /^$|^(?:cd|export|set|pwd|chmod|mkdir)\b/;
 const compound = /^(?:if|then|else|elif|while|until|for|do|case|function|exit|return|exec|[!{(])(?![\w-])/;
 
-// Whether a successful command proves that scripts/check passed. Anything conditional or unusual proves nothing.
-// 'exit' means the exit status does. 'output' means only the printed result can, because a pipe hides the status.
-function provesCheck(command, output) {
+function successProvesCheckPassed(command, output) {
   const text = command.replace(/\\\n/g, ' ').replace(/(^|\s)#[^'"\n]*$/gm, '$1').trim().replace(/^\(([^()]*)\)$/, '$1')
     .replace(/\|\|\s*exit(?: \d+)?\b/g, '').replace(/(&&|\|\||\|)\s+/g, '$1 ');
   const steps = [''];
@@ -103,7 +99,7 @@ function provesCheck(command, output) {
   }
   for (const [index, step] of steps.map(text => text.trim()).entries()) {
     const nested = step.match(wrapper);
-    let proof = nested ? provesCheck(nested[1] ?? nested[2].replace(/\\(.)/g, '$1'), output) : invocation.test(step) && 'exit';
+    let proof = nested ? successProvesCheckPassed(nested[1] ?? nested[2].replace(/\\(.)/g, '$1'), output) : invocation.test(step) && 'exit status';
     if (!proof) continue;
     const earlier = steps.slice(0, index).map(text => text.trim());
     if (earlier.some((text, i) => compound.test(text) || !['&&', ';', '\n'].includes(operators[i]))) return false;
@@ -111,22 +107,21 @@ function provesCheck(command, output) {
     let next = index;
     while (operators[next] === '|') {
       next++;
-      proof = 'output';
+      proof = 'printed output';
     }
     const later = operators.slice(next);
     const status = steps[next + 1]?.trim().match(/^echo\s+(["']?)([^"']*\$\?[^"']*)\1$/)?.[2].replace('$?', '0');
     const reported = [';', '\n'].includes(later[0]) && status && output.split('\n').some(line => line.trim() === status.trim());
     if (!reported && later.some(operator => operator !== '&&')) return false;
-    // Without the exit status, the output must come from the check and nothing else.
-    if (proof === 'output' && !(earlier.every(text => harmless.test(text)) && (reported || !later.length))) return false;
+    const onlyCheckPrintsResults = earlier.every(text => preparation.test(text)) && (reported || !later.length);
+    if (proof === 'printed output' && !onlyCheckPrintsResults) return false;
     return proof;
   }
   return false;
 }
 
-// Output of the fixtures' own tests, or the last line of the kit's check template.
-const passedOutput = /\bpass [1-9]|\b[1-9]\d* passed\b|^OK$|^check: OK$/m;
-const failedOutput = /\bfail [1-9]|\b[1-9]\d* failed\b|^FAILED\b/m;
+const testsPassed = /\bpass [1-9]|\b[1-9]\d* passed\b|^OK$/m;
+const testsFailed = /\bfail [1-9]|\b[1-9]\d* failed\b|^FAILED\b/m;
 
 function traceEvents(events) {
   const result = [];
@@ -137,7 +132,7 @@ function traceEvents(events) {
     const { command, output } = item;
     if (/BOOTSTRAP\.md/.test(command)) result.push('guide');
     if (/init-repo\.sh/.test(command) && /eng-playbook init complete/.test(output)) result.push('init');
-    if (provesCheck(command, output) && passedOutput.test(output) && !failedOutput.test(output)) result.push('check');
+    if (successProvesCheckPassed(command, output) && testsPassed.test(output) && !testsFailed.test(output)) result.push('check');
   }
   return [...new Set(result)];
 }

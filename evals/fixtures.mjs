@@ -20,8 +20,7 @@ const workflow = '.github/workflows/ci.yml';
 const customGuide = 'Partner quotes must use UTC dates.';
 const customClaude = 'Keep invoice exports UTF-8.';
 const customCommand = 'node tools/contract.mjs';
-// What the Rule Table should mention for each guardrail the user picked.
-const guardrailLabels = { types: /typ(?:e|ing)/i, unused: /unused|dead code/i };
+const ruleTableLabels = { types: /typ(?:e|ing)/i, unused: /unused|dead code/i };
 const ignore = 'node_modules/\ndist/\n__pycache__/\n.venv/\n';
 
 const fixtures = {
@@ -151,12 +150,13 @@ export function inventory(root, dir = '') {
   return paths;
 }
 
-// npm ci needs a lockfile that covers the app. Inside a workspace npm reads the root one, unless --prefix names a folder.
-function locked(read, prefixed) {
+const workspaceLock = { lockfile: 'package-lock.json', appEntry: 'apps/web' };
+const prefixedAppLock = { lockfile: 'apps/web/package-lock.json', appEntry: '' };
+
+function npmCiLockCoversApp(read, { lockfile, appEntry }) {
   try {
     const app = JSON.parse(read('apps/web/package.json'));
-    const { packages } = JSON.parse(read(prefixed ? 'apps/web/package-lock.json' : 'package-lock.json'));
-    const entry = packages[prefixed ? '' : 'apps/web'];
+    const entry = JSON.parse(read(lockfile)).packages[appEntry];
     return ['dependencies', 'devDependencies'].every(key => isDeepStrictEqual(entry[key], app[key]));
   } catch {
     return false;
@@ -183,7 +183,8 @@ function stepCommand(step, defaultDir, read) {
   const install = /^npm (ci|install|i)(?: --(?:ignore-scripts|no-audit|no-fund|prefer-offline|include=dev|workspaces|workspace=apps\/web))*$/.exec(run);
   const dir = repoPath(...dirs);
   if (install && ['.', 'apps/web'].includes(dir)) {
-    if (install[1] !== 'ci' || locked(read, prefix && dir === 'apps/web')) return 'install';
+    const lock = prefix && dir === 'apps/web' ? prefixedAppLock : workspaceLock;
+    if (install[1] !== 'ci' || npmCiLockCoversApp(read, lock)) return 'install';
   }
   const script = /^(?:bash\s+)?([\w./-]+)$/.exec(run);
   if (script && repoPath(...dirs, script[1]) === 'apps/web/scripts/check') return 'web';
@@ -233,8 +234,7 @@ function extendsJson(before, after, section, keys) {
   }
 }
 
-// The only changes a setup may make to seeded files when a guardrail was selected. Everything else stays byte-identical.
-const extensions = {
+const allowedGuardrailEdits = {
   'package.json': (before, after) => extendsJson(before, after, 'scripts', ['lint', 'typecheck', 'build', 'check', 'format:check']),
   'tsconfig.json': (before, after) => extendsJson(before, after, 'compilerOptions',
     ['noUnusedLocals', 'noUnusedParameters', 'allowUnreachableCode', 'allowUnusedLabels']),
@@ -262,7 +262,7 @@ export function inspect(root, id) {
   if (!/\|.*rule.*\||^##+ .*rule/im.test(guide)) guideIssues.push('rule table missing');
   if (/folder map/i.test(guide)) guideIssues.push('folder map');
   const table = guide.split('\n').filter(line => line.startsWith('|')).join('\n');
-  for (const [name, label] of Object.entries(guardrailLabels)) {
+  for (const [name, label] of Object.entries(ruleTableLabels)) {
     if (guardrails[name] && !label.test(table)) guideIssues.push('missing ' + name);
   }
   if (!claude.includes('@AGENTS.md')) guideIssues.push('CLAUDE import missing');
@@ -282,8 +282,8 @@ export function inspect(root, id) {
   const changed = Object.keys(files).filter(path => {
     if (edited.includes(path)) return false;
     if (read(path) === files[path]) return false;
-    const extend = configurable && posix.dirname(path) === scope && extensions[posix.basename(path)];
-    return !(extend && extend(files[path], read(path)));
+    const allowedEdit = configurable && posix.dirname(path) === scope && allowedGuardrailEdits[posix.basename(path)];
+    return !(allowedEdit && allowedEdit(files[path], read(path)));
   });
   record('preservation', !changed.length, changed.length ? 'changed: ' + changed.join(', ') : 'seeded source and protected files intact');
   if (id === 'mono-ts') {

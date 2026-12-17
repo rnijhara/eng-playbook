@@ -22,7 +22,8 @@ CI workflows are never created or changed, except that updating a v0.2.x root in
 the pr-lint.yml workflow the kit installed.
 
 Options:
-  --update             Update kit-owned files and refresh the managed AGENTS.md block.
+  --update             Update kit-owned files, refresh the managed AGENTS.md block, and remove kit
+                       files that no longer ship. Without it, an install that would remove files stops.
                        Never overwrites repo-owned files or generated verify-* skills.
   --subdir <relpath>   Monorepo app-scoped install (e.g., --subdir apps/web-app).
                        Installs everything inside <relpath> and leaves root repo files untouched.
@@ -120,85 +121,181 @@ contains() {
   return 1
 }
 
-# Managed skill links are the only manifest entries directly under .claude/skills.
-is_link_entry() {
+is_skill_link_entry() {
   [[ "$1" == "$CLAUDE_REL"/* && "${1#"$CLAUDE_REL"/}" != */* ]]
 }
 
-# Paths a manifest may hand to pruning: kit skills and links, plus the kit files that v0.2.x installed.
-is_kit_entry() {
-  [[ "$1" == "$SCOPE_PREFIX"* && "/$1/" != */../* && "/$1/" != */./* && "/$1/" != *//* ]] || return 1
-  case "${1#"$SCOPE_PREFIX"}" in
-    .agents/skills/verify-* | .claude/skills/verify-*) return 1 ;;
-    .agents/skills/*) ;;
-    # v0.2.x could copy its skills here. Any other nested file belongs to a custom skill.
+is_v02_skill_copy() {
+  case "$1" in
     .claude/skills/work/* | .claude/skills/correct/*) ;;
     .claude/skills/create-verification-skill/* | .claude/skills/maintain-verification-skill/*) ;;
     .claude/skills/create-formal-verification-skill/* | .claude/skills/maintain-formal-verification-skill/*) ;;
-    .claude/skills/*/*) return 1 ;;
-    .claude/skills/*) ;;
+    *) return 1 ;;
+  esac
+}
+
+is_v02_helper() {
+  case "$1" in
     scripts/ratchet.sh | scripts/pr-lint.py | scripts/js-checks/*) ;;
     .github/workflows/pr-lint.yml) [[ -z "$SUBDIR" ]] ;;
     *) return 1 ;;
   esac
 }
 
-# Preflight: everything that can refuse the install runs before the first change.
+is_prunable_kit_path() {
+  [[ "$1" == "$SCOPE_PREFIX"* && "/$1/" != */../* && "/$1/" != */./* && "/$1/" != *//* ]] || return 1
+  local scoped="${1#"$SCOPE_PREFIX"}"
+  case "$scoped" in
+    .agents/skills/verify-* | .claude/skills/verify-*) return 1 ;;
+    .agents/skills/*) ;;
+    .claude/skills/*/*) is_v02_skill_copy "$scoped" ;;
+    .claude/skills/*) ;;
+    *) is_v02_helper "$scoped" ;;
+  esac
+}
+
 OLD_MANIFEST=()
 UNRECOGNIZED=()
-if [[ -f "$MANIFEST_FILE" ]]; then
-  while IFS= read -r rel || [[ -n "$rel" ]]; do
-    [[ -n "$rel" ]] || continue
-    OLD_MANIFEST+=("$rel")
-    if ! is_kit_entry "$rel"; then
-      UNRECOGNIZED+=("$rel")
-    elif is_link_entry "$rel"; then
-      LINK_CLAUDE=1
-    fi
-  done < "$MANIFEST_FILE"
-fi
-
-if [[ ${#UNRECOGNIZED[@]} -gt 0 ]]; then
-  {
-    echo "Error: $MANIFEST_FILE lists paths that are not kit-owned files in ${SUBDIR:-this repository}:"
-    printf '  %s\n' "${UNRECOGNIZED[@]}"
-    echo "Nothing was changed. If the app moved, correct the path prefix on these lines. Otherwise remove the"
-    echo "lines, and delete the files yourself if they are no longer needed. Then rerun."
-  } >&2
-  exit 1
-fi
-
-if contains "${SCOPE_PREFIX}scripts/ratchet.sh" ${OLD_MANIFEST[@]+"${OLD_MANIFEST[@]}"} &&
-  [[ -f "$SCOPE_DIR/scripts/check" ]] &&
-  [[ "$(sed -E 's/(^|[[:space:]])#.*//' "$SCOPE_DIR/scripts/check")" == *ratchet.sh* ]]; then
-  {
-    echo "Error: ${SCOPE_PREFIX}scripts/check still calls ratchet.sh, which this version removes."
-    echo "Nothing was changed. Remove that call, keep your other commands, and rerun."
-    echo "After updating, you can also delete these v0.2.x leftovers from ${SUBDIR:-the repo root}:"
-    echo "  ratchet.baseline, .eng-playbook-version, .eng-playbook-revision, .eng-playbook-pr-sections"
-  } >&2
-  exit 1
-fi
-
 KIT_FILES=()
-while IFS= read -r -d '' src; do
-  KIT_FILES+=("${src#"$KIT_SKILLS"/}")
-done < <(find "$KIT_SKILLS" -type f -print0 | sort -z)
-
 LINKS=()
-if [[ "$LINK_CLAUDE" -eq 1 ]]; then
-  for dir in "$KIT_SKILLS"/*/; do
-    LINKS+=("$CLAUDE_REL/$(basename "$dir")")
-  done
-fi
+STALE=()
 
-# Files the installer writes must not be symlinks, and neither may any directory on the way to a touched path.
-WRITTEN=("${SCOPE_PREFIX}AGENTS.md" "${SCOPE_PREFIX}.eng-playbook-manifest" "${KIT_FILES[@]/#/$SKILLS_REL/}")
-for rel in "${REPO_FILES[@]}"; do
-  [[ -e "$SCOPE_DIR/$rel" ]] || WRITTEN+=("$SCOPE_PREFIX$rel")
-done
-python3 - "$SCOPE_DIR" "$SCOPE_PREFIX" "${#WRITTEN[@]}" "${WRITTEN[@]}" "${REPO_FILES[@]/#/$SCOPE_PREFIX}" \
-  ${OLD_MANIFEST[@]+"${OLD_MANIFEST[@]}"} ${LINKS[@]+"${LINKS[@]}"} <<'PY'
+read_previous_manifest() {
+  local rel
+  if [[ -f "$MANIFEST_FILE" ]]; then
+    while IFS= read -r rel || [[ -n "$rel" ]]; do
+      [[ -n "$rel" ]] || continue
+      OLD_MANIFEST+=("$rel")
+      if ! is_prunable_kit_path "$rel"; then
+        UNRECOGNIZED+=("$rel")
+      elif is_skill_link_entry "$rel"; then
+        LINK_CLAUDE=1
+      fi
+    done < "$MANIFEST_FILE"
+  fi
+}
+
+refuse_unrecognized_manifest_paths() {
+  if [[ ${#UNRECOGNIZED[@]} -gt 0 ]]; then
+    {
+      echo "Error: $MANIFEST_FILE lists paths that are not kit-owned files in ${SUBDIR:-this repository}:"
+      printf '  %s\n' "${UNRECOGNIZED[@]}"
+      echo "Nothing was changed. If the app moved, correct the path prefix on these lines. Otherwise remove the"
+      echo "lines, and delete the files yourself if they are no longer needed. Then rerun."
+    } >&2
+    exit 1
+  fi
+}
+
+refuse_check_that_calls_removed_ratchet() {
+  if contains "${SCOPE_PREFIX}scripts/ratchet.sh" ${OLD_MANIFEST[@]+"${OLD_MANIFEST[@]}"} &&
+    [[ -f "$SCOPE_DIR/scripts/check" ]] &&
+    [[ "$(sed -E 's/(^|[[:space:]])#.*//' "$SCOPE_DIR/scripts/check")" == *ratchet.sh* ]]; then
+    {
+      echo "Error: ${SCOPE_PREFIX}scripts/check still calls ratchet.sh, which this version removes."
+      echo "Nothing was changed. Remove that call, keep your other commands, and rerun."
+      echo "After updating, you can also delete these v0.2.x leftovers from ${SUBDIR:-the repo root}:"
+      echo "  ratchet.baseline, .eng-playbook-version, .eng-playbook-revision, .eng-playbook-pr-sections"
+    } >&2
+    exit 1
+  fi
+}
+
+refuse_incomplete_kit() {
+  {
+    echo "Error: $1 in $KIT_SKILLS."
+    echo "Nothing was changed. Restore your eng-playbook checkout, then rerun."
+  } >&2
+  exit 1
+}
+
+collect_kit_files() {
+  local listing src
+  if ! listing="$(find "$KIT_SKILLS" -type f | sort)"; then
+    refuse_incomplete_kit "could not list every kit skill"
+  fi
+  while IFS= read -r src; do
+    KIT_FILES+=("${src#"$KIT_SKILLS"/}")
+  done <<< "$listing"
+  if ! contains work/SKILL.md "${KIT_FILES[@]}"; then
+    refuse_incomplete_kit "work/SKILL.md is missing"
+  fi
+}
+
+refuse_missing_templates_and_referenced_skills() {
+  python3 - "$KIT_ROOT" "$REPO_OWNED" "$KIT_SKILLS" "${KIT_FILES[@]}" <<'PY'
+import pathlib, re, sys
+
+kit, templates, skills = map(pathlib.Path, sys.argv[1:4])
+kit_files = sys.argv[4:]
+problems = [
+    f"missing {(templates / name).relative_to(kit)}"
+    for name in ("AGENTS.md", "CLAUDE.md", "scripts/check", ".github/pull_request_template.md")
+    if not (templates / name).is_file()
+]
+guide = templates / "AGENTS.md"
+references = re.findall(r"`(playbooks/[^`]+)`", (skills / "work/SKILL.md").read_text())
+referenced = {f"work/{path}" for path in references}
+if guide.is_file():
+    text = guide.read_text()
+    if not re.search(r"<!-- eng-playbook:start[^>]*-->.*?<!-- eng-playbook:end -->", text, re.S):
+        problems.append(f"no eng-playbook marker block in {guide.relative_to(kit)}")
+    referenced.update(re.findall(r"`\.agents/skills/([^`]+)`", text))
+for path in sorted(referenced):
+    if path not in kit_files and not (path.endswith("/") and any(f.startswith(path) for f in kit_files)):
+        problems.append(f"missing {(skills / path).relative_to(kit)}")
+if problems:
+    listing = "".join(f"  {problem}\n" for problem in problems)
+    sys.exit(
+        f"Error: the eng-playbook checkout at {kit} is incomplete:\n{listing}"
+        "Nothing was changed. Restore your eng-playbook checkout, then rerun."
+    )
+PY
+}
+
+collect_requested_links() {
+  local dir
+  if [[ "$LINK_CLAUDE" -eq 1 ]]; then
+    for dir in "$KIT_SKILLS"/*/; do
+      LINKS+=("$CLAUDE_REL/$(basename "$dir")")
+    done
+  fi
+}
+
+collect_stale_kit_paths() {
+  local rel
+  for rel in ${OLD_MANIFEST[@]+"${OLD_MANIFEST[@]}"}; do
+    if contains "$rel" "${KIT_FILES[@]/#/$SKILLS_REL/}" ${LINKS[@]+"${LINKS[@]}"}; then
+      continue
+    fi
+    if is_skill_link_entry "$rel" && ! is_kit_link "$rel"; then
+      continue
+    fi
+    if [[ -L "$TARGET_DIR/$rel" || -f "$TARGET_DIR/$rel" ]]; then
+      STALE+=("$rel")
+    fi
+  done
+}
+
+refuse_removals_without_update() {
+  if [[ "$MODE" == "init" && ${#STALE[@]} -gt 0 ]]; then
+    {
+      echo "Error: an earlier kit version installed files that no longer ship in ${SUBDIR:-this repository}:"
+      printf '  %s\n' "${STALE[@]}"
+      echo "Nothing was changed. Rerun with --update to remove them and update the kit."
+    } >&2
+    exit 1
+  fi
+}
+
+refuse_symlinked_install_paths() {
+  local rel
+  local written=("${SCOPE_PREFIX}AGENTS.md" "${SCOPE_PREFIX}.eng-playbook-manifest" "${KIT_FILES[@]/#/$SKILLS_REL/}")
+  for rel in "${REPO_FILES[@]}"; do
+    [[ -e "$SCOPE_DIR/$rel" ]] || written+=("$SCOPE_PREFIX$rel")
+  done
+  python3 - "$SCOPE_DIR" "$SCOPE_PREFIX" "${#written[@]}" "${written[@]}" "${REPO_FILES[@]/#/$SCOPE_PREFIX}" \
+    ${OLD_MANIFEST[@]+"${OLD_MANIFEST[@]}"} ${LINKS[@]+"${LINKS[@]}"} <<'PY'
 import pathlib, sys
 
 scope, prefix, written = pathlib.Path(sys.argv[1]), sys.argv[2], int(sys.argv[3])
@@ -215,6 +312,19 @@ if unsafe:
         "Nothing was changed. Replace them with real files or directories, then rerun."
     )
 PY
+}
+
+preflight_without_changes() {
+  read_previous_manifest
+  refuse_unrecognized_manifest_paths
+  collect_kit_files
+  refuse_missing_templates_and_referenced_skills
+  collect_requested_links
+  collect_stale_kit_paths
+  refuse_removals_without_update
+  refuse_check_that_calls_removed_ratchet
+  refuse_symlinked_install_paths
+}
 
 CREATED=()
 UPDATED=()
@@ -276,42 +386,41 @@ link_skill() {
   NEW_MANIFEST+=("$rel")
 }
 
-# 1. Prune stale kit-owned files and links from the previous manifest (never touches repo-owned files)
-for rel in ${OLD_MANIFEST[@]+"${OLD_MANIFEST[@]}"}; do
-  target="$TARGET_DIR/$rel"
-  if contains "$rel" "${KIT_FILES[@]/#/$SKILLS_REL/}" ${LINKS[@]+"${LINKS[@]}"}; then
-    continue
-  fi
-  if is_link_entry "$rel" && ! is_kit_link "$rel"; then
-    continue
-  fi
-  if [[ -L "$target" || -f "$target" ]]; then
-    rm -f "$target"
+prune_stale_kit_files() {
+  local rel
+  for rel in ${STALE[@]+"${STALE[@]}"}; do
+    rm -f "$TARGET_DIR/$rel"
     (cd "$TARGET_DIR" && rmdir -p "$(dirname "$rel")" 2>/dev/null) || true
     REMOVED+=("$rel")
+  done
+}
+
+install_kit_skills() {
+  local file
+  for file in "${KIT_FILES[@]}"; do
+    install_kit_file "$KIT_SKILLS/$file" "$SKILLS_REL/$file"
+  done
+}
+
+link_requested_skills() {
+  local rel
+  for rel in ${LINKS[@]+"${LINKS[@]}"}; do
+    link_skill "$rel"
+  done
+}
+
+install_missing_repo_files() {
+  local rel
+  for rel in "${REPO_FILES[@]}"; do
+    install_repo_file "$rel"
+  done
+  if ! grep -q "@AGENTS.md" "$SCOPE_DIR/CLAUDE.md"; then
+    WARNINGS+=("Existing ${SCOPE_PREFIX}CLAUDE.md does not import @AGENTS.md. Consider adding '@AGENTS.md' at the top.")
   fi
-done
+}
 
-# 2. Install kit-owned skills
-for file in "${KIT_FILES[@]}"; do
-  install_kit_file "$KIT_SKILLS/$file" "$SKILLS_REL/$file"
-done
-
-# 3. Link kit skills for Claude Code (opt-in)
-for rel in ${LINKS[@]+"${LINKS[@]}"}; do
-  link_skill "$rel"
-done
-
-# 4. Install repo-owned files (only if missing; never overwrite)
-for rel in "${REPO_FILES[@]}"; do
-  install_repo_file "$rel"
-done
-if ! grep -q "@AGENTS.md" "$SCOPE_DIR/CLAUDE.md"; then
-  WARNINGS+=("Existing ${SCOPE_PREFIX}CLAUDE.md does not import @AGENTS.md. Consider adding '@AGENTS.md' at the top.")
-fi
-
-# 5. Merge or create scoped AGENTS.md using marker block
-python3 - "$REPO_OWNED/AGENTS.md" "$SCOPE_DIR/AGENTS.md" "$VERSION" "$SUBDIR" <<'PY'
+merge_managed_agents_block() {
+  python3 - "$REPO_OWNED/AGENTS.md" "$SCOPE_DIR/AGENTS.md" "$VERSION" "$SUBDIR" <<'PY'
 import pathlib, re, sys
 
 tpl_path, dest_path = map(pathlib.Path, sys.argv[1:3])
@@ -319,14 +428,10 @@ version, subdir = sys.argv[3:]
 
 tpl = tpl_path.read_text()
 block_re = re.compile(r"<!-- eng-playbook:start[^>]*-->.*?<!-- eng-playbook:end -->", re.S)
-m = block_re.search(tpl)
-if not m:
-    raise SystemExit("Template AGENTS.md missing eng-playbook marker block")
-
 managed_block = re.sub(
     r"<!-- eng-playbook:start[^>]*-->",
     f"<!-- eng-playbook:start v{version} -->",
-    m.group(0),
+    block_re.search(tpl).group(0),
     count=1,
 )
 if subdir:
@@ -343,9 +448,11 @@ else:
 if not dest_path.exists() or merged != existing:
     dest_path.write_text(merged)
 PY
+}
 
-# 6. Record the kit-owned manifest
-printf '%s\n' "${NEW_MANIFEST[@]}" > "$MANIFEST_FILE"
+write_manifest() {
+  printf '%s\n' "${NEW_MANIFEST[@]}" > "$MANIFEST_FILE"
+}
 
 report() {
   local label="$1" mark="$2" item
@@ -354,15 +461,26 @@ report() {
   for item in "$@"; do echo "    $mark $item"; done
 }
 
-echo ""
-echo "eng-playbook $MODE complete (v$VERSION) -> $TARGET_DIR${SUBDIR:+ (scoped to $SUBDIR)}"
-report Created + ${CREATED[@]+"${CREATED[@]}"}
-report Updated '~' ${UPDATED[@]+"${UPDATED[@]}"}
-report Removed - ${REMOVED[@]+"${REMOVED[@]}"}
-report Skipped = ${SKIPPED[@]+"${SKIPPED[@]}"}
-report Warnings ! ${WARNINGS[@]+"${WARNINGS[@]}"}
-echo ""
-echo "Next steps:"
-echo "  1. Fill in ${SCOPE_PREFIX}scripts/check with your lint, typecheck, test, and build commands."
-echo "  2. Fill in the 1-line summary and Commands in ${SCOPE_PREFIX}AGENTS.md, then run ./${SCOPE_PREFIX}scripts/check."
-echo "  3. Optional: call ./${SCOPE_PREFIX}scripts/check from your CI."
+print_summary() {
+  echo ""
+  echo "eng-playbook $MODE complete (v$VERSION) -> $TARGET_DIR${SUBDIR:+ (scoped to $SUBDIR)}"
+  report Created + ${CREATED[@]+"${CREATED[@]}"}
+  report Updated '~' ${UPDATED[@]+"${UPDATED[@]}"}
+  report Removed - ${REMOVED[@]+"${REMOVED[@]}"}
+  report Skipped = ${SKIPPED[@]+"${SKIPPED[@]}"}
+  report Warnings ! ${WARNINGS[@]+"${WARNINGS[@]}"}
+  echo ""
+  echo "Next steps:"
+  echo "  1. Wire your lint, typecheck, test, and build commands in ${SCOPE_PREFIX}scripts/check. It fails until you do."
+  echo "  2. Fill in the 1-line summary and Commands in ${SCOPE_PREFIX}AGENTS.md, then run ./${SCOPE_PREFIX}scripts/check."
+  echo "  3. Optional: call ./${SCOPE_PREFIX}scripts/check from your CI."
+}
+
+preflight_without_changes
+prune_stale_kit_files
+install_kit_skills
+link_requested_skills
+install_missing_repo_files
+merge_managed_agents_block
+write_manifest
+print_summary

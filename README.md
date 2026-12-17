@@ -28,12 +28,12 @@ It inspects your stack and history, asks a few setup choices (CI, starter guardr
 
 | Option | What it does |
 | :--- | :--- |
-| `--update` | Refreshes kit-owned files and the managed `AGENTS.md` block, and prunes kit files that no longer ship. |
+| `--update` | Refreshes kit-owned files and the managed `AGENTS.md` block, and prunes kit files that no longer ship. Without it, the installer stops before changing anything if it would have to remove such files. |
 | `--subdir <relpath>` | Installs everything inside one monorepo app. Pass it again on `--update`. |
 | `--link-claude` | Symlinks each kit skill from `.claude/skills/` to `.agents/skills/` so Claude Code lists it as a native `/skill`. Custom skills already there are kept, and `--update` preserves the links. For macOS and Linux (Windows needs git symlink support). |
 
 The installer never creates or changes CI workflows, with one exception: updating a v0.2.x root install removes the kit-managed `pr-lint.yml`. If running Option B manually, finish in your target repo by:
-1. Filling in `./scripts/check` with your lint, typecheck, test, and build commands.
+1. Wiring your lint, typecheck, test, and build commands in `./scripts/check`. It fails until you do.
 2. Filling in the 1-line summary and Commands in `AGENTS.md`.
 3. Running `./scripts/check` locally, then calling it from your CI when you are ready.
 
@@ -110,6 +110,12 @@ Expected answer: `./scripts/check` and `.agents/skills/work/playbooks/bug-fix.md
 - **Claude Code:** Reads `CLAUDE.md` (`@AGENTS.md` import, safe on macOS, Linux, and Windows).
 - **Codex:** Reads `AGENTS.md` and auto-discovers `.agents/skills/*/SKILL.md`.
 - **Cursor / Antigravity:** Reads `AGENTS.md` and follows `.agents/skills/work/SKILL.md`.
+
+---
+
+## Working on This Kit
+
+Run `./scripts/check` before opening a PR. It tests the installer and the [install evals](evals/README.md), and CI runs the same command. Install the eval dependencies once with `cd evals && npm ci --ignore-scripts`.
 
 ---
 

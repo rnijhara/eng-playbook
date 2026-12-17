@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+if [[ ! -d evals/node_modules ]]; then
+  echo 'Error: the eval dependencies are missing. Run "cd evals && npm ci --ignore-scripts", then rerun ./scripts/check.' >&2
+  exit 1
+fi
+
+./scripts/test.py
+(cd evals && npm test)
