@@ -1,6 +1,6 @@
 # Playbook installation evals
 
-[Promptfoo config](promptfooconfig.mjs) defines the cases, checks and targets. One [provider call](install.mjs) runs a full conversation in a fresh Git repo, then tests the installed files with deliberate failures.
+[Promptfoo config](promptfooconfig.mjs) defines the cases, checks and targets. One [provider call](install.mjs) runs a full conversation in a fresh Git repo, then compares the kit files with a pristine install and tests `scripts/check` with deliberate failures.
 
 ## Quick start
 
@@ -14,10 +14,14 @@ npm run simulate -- green-ts
 
 | Case | Expected setup |
 | --- | --- |
-| `green-ts` | TypeScript CLI, all three rules, local only |
-| `green-py` | Python CLI, local only, Ruff and mypy on PATH |
-| `mono-ts` | Only no-new-suppressions in apps/web, existing CI |
-| `custom-js` | Preserve tooling and CI, decline optional rules |
+| `green-ts` | TypeScript CLI, strict typechecking and unused code checks, local only |
+| `green-py` | Python CLI, the same guardrails through Ruff and mypy (both on PATH), local only |
+| `mono-ts` | Only unused code checks in apps/web, existing CI |
+| `custom-js` | Preserve guides, custom skills, tooling and CI, decline all guardrails |
+
+Each selected guardrail must reject a new violation through the repo's own tools. Each declined one must still accept it.
+
+Trials install the kit from a commit (`EVAL_REF`, default HEAD). To test uncommitted changes to tracked files, run `EVAL_REF=$(git stash create) npm run simulate -- all`.
 
 ## Live agents
 

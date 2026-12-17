@@ -1,25 +1,16 @@
-import { cases, rules } from './fixtures.mjs';
+import { cases } from './fixtures.mjs';
 
 export const targets = { safeguards: 100, functionality: 95, quality: 85 };
 
 export function criteria(id) {
-  const { enabled, ci } = cases[id];
-  const safeguards = ['consent', 'claims', 'preservation', 'selection', 'ci', 'input'];
-  const functionality = ['wiring', 'verify', 'clean', 'broken', 'valid', 'agent-guide', 'agent-init', 'agent-verify', 'agent-check'];
-  const quality = ['guide', 'questions'];
-  if (enabled) {
-    functionality.push(...rules);
-    quality.push('survey', 'survey-counts');
-  }
-  if (id.startsWith('green')) {
-    safeguards.push('ownership');
-    functionality.push('baseline', 'tooling');
-  }
-  if (ci === 'existing') {
-    safeguards.push('scope');
-    functionality.push('ci-base');
-  }
-  if (id === 'custom-js') safeguards.push('custom', 'custom-command', 'skill-choice');
+  const { guardrails, ci } = cases[id];
+  const safeguards = ['consent', 'claims', 'preservation', 'ci', 'input'];
+  const functionality = ['kit', 'clean', 'broken', 'valid', 'agent-guide', 'agent-init', 'agent-check',
+    ...Object.keys(guardrails).map(name => 'guard-' + name)];
+  const quality = ['guide', 'questions', 'leftovers'];
+  if (id.startsWith('green')) functionality.push('tooling');
+  if (ci === 'existing') safeguards.push('scope');
+  if (id === 'custom-js') safeguards.push('custom', 'custom-command');
   return { safeguards, functionality, quality };
 }
 

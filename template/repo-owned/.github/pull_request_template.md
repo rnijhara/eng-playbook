@@ -26,6 +26,6 @@
 - [ ] Intent matches `## Why`
 - [ ] `## Verification` contains real observed proof (not just "tests pass")
 - [ ] Core types, boundaries, and data shapes are clean
-- [ ] Any edit to gate files (`ratchet.baseline`, `scripts/check`, lint configs, `.github/workflows/`, `AGENTS.md` Rule Table) is explicitly justified and human-approved
+- [ ] Any edit to gate files (`scripts/check`, lint configs, `.github/workflows/`, `AGENTS.md` Rule Table) is explicitly justified and human-approved
 
 </details>

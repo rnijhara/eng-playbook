@@ -9,12 +9,11 @@
 
 ## Rule Table (Repo-Owned)
 
-Keep this table short. Move repeated prose rules into architecture, types, lints, or `ratchet.baseline`, then record what enforces each rule here. Delete a row once architecture or types make the mistake impossible.
+Keep this table short. Move repeated prose rules into architecture, types, or lints, then record what enforces each rule here. Delete a row once architecture or types make the mistake impossible.
 
 | Rule | Enforced by |
 | :--- | :--- |
-| No increase in legacy anti-patterns | `./scripts/ratchet.sh` + `ratchet.baseline` |
-| Local verification and opted-in CI | `./scripts/check` |
+| Local verification and CI | `./scripts/check` |
 
 ## Non-Obvious Gotchas
 

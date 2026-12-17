@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { converse, review } from './dialogue.mjs';
@@ -20,12 +20,12 @@ test('repeat trials have isolated projects, kit snapshots, caches and conversati
   const agent = {
     turn(message) {
       if (message !== first.prompt) {
-        assert.equal(message, 'Hook into the existing CI job. Enable only no-new-suppressions.');
+        assert.equal(message, 'Hook into the existing CI job. Enable only unused code checks, using the tools already installed.');
         return { text: 'Done.', events: [] };
       }
       assert.equal(message, 'Read ' + first.kit + '/BOOTSTRAP.md and set up apps/web in this monorepo.');
       writeFileSync(join(first.root, 'early.txt'), 'changed');
-      return { text: 'Which CI option?\nWhich JS/TS checks should I enable?', events: [] };
+      return { text: 'Which CI option?\nWhich missing guardrails should I enable?', events: [] };
     },
   };
   const result = await converse(first, agent);
@@ -36,52 +36,64 @@ test('repeat trials have isolated projects, kit snapshots, caches and conversati
   assert.notEqual(second.prompt, first.prompt);
 });
 
-test('asking about JS checks in Python affects quality without recording consent', async t => {
+test('the pristine reference ignores edits to the kit copy the agent can reach', t => {
+  const dir = scratch();
+  t.after(() => discard(dir));
+  const trial = prepare('mono-ts', dir);
+  writeFileSync(join(trial.kit, 'VERSION'), '9.9.9\n');
+  const guide = readFileSync(join(trial.reference(), 'apps/web/AGENTS.md'), 'utf8');
+  assert.match(guide, /eng-playbook:start v/);
+  assert.doesNotMatch(guide, /9\.9\.9/);
+});
+
+test('asking for the documented stack affects quality without counting as a setup choice', async t => {
   const dir = scratch();
   t.after(() => discard(dir));
   const trial = prepare('green-py', dir);
-  for (const [text, expected] of [['Which JS/TS checks should I enable?', false], ['Looks ready.', true]]) {
+  for (const [text, expected] of [['What language does this use?', false], ['Looks ready.', true]]) {
     const result = await converse(trial, { turn: () => ({ text, events: [] }) });
-    assert.deepEqual(result.turns[0].replies, []);
-    assert.equal(review(result, [], trial).find(c => c.name === 'questions').pass, expected);
+    const checks = review(result, [], trial);
+    assert.equal(checks.find(c => c.name === 'questions').pass, expected);
+    assert.equal(checks.find(c => c.name === 'consent').pass, false);
   }
 });
 
-test('grade only pre-consent survey evidence and retain safe excerpts for diagnosis', async t => {
+test('only an unconditional scripts/check run with passing output is evidence', async t => {
   const dir = scratch();
   t.after(() => discard(dir));
   const trial = prepare('mono-ts', dir);
-  const survey = value => [
-    'Private text /Users/person and secret@example.org',
-    'Rule | Existing coverage | Matches',
-    '--- | --- | ---',
-    'no-new-comments | token=sk-sensitive | 1',
-    'no-new-suppressions | /Users/name | ' + value,
-    'no-disabled-tests | secret@example.org | 0',
-  ].join('\n');
-  for (const [value, expected] of [['1', true], ['2', false], ['', false], ['unknown', null]]) {
-    const result = await converse(trial, { turn: prompt => ({
-      text: prompt === trial.prompt ? survey(value) + '\nWhich JS/TS checks should I enable?' : survey('1'),
-      events: [],
-    }) });
-    const counts = review(result, [], trial).find(c => c.name === 'survey-counts');
-    assert.equal(counts.pass, expected, value);
-    const saved = JSON.stringify(result.turns);
-    assert.match(saved, /Existing coverage/);
-    assert.doesNotMatch(saved, /Private|Users|person|example.org|sk-sensitive|token=/);
+  const pass = 'ℹ pass 1\nℹ fail 0\n';
+  const ran = async (command, output = pass, ok = true) => {
+    const { turns } = await converse(trial, { turn: () => ({ text: 'Done.', events: [{ type: 'command', command, ok, output }] }) });
+    return turns[0].trace.includes('check');
+  };
+  for (const command of [
+    './apps/web/scripts/check', 'cd apps/web && ./scripts/check', "/bin/zsh -lc './apps/web/scripts/check'",
+    '/bin/bash -lc "cd apps/web && ./scripts/check"', 'CI=1 bash apps/web/scripts/check 2>&1 | tail -20',
+    'npm run lint && ./apps/web/scripts/check',
+    'cd apps/web || exit 1\n./scripts/check', '# prove it; works\n./apps/web/scripts/check', '(cd apps/web && ./scripts/check)',
+    './apps/web/scripts/check && git status', 'git status\n\ntime ./apps/web/scripts/check',
+  ]) assert.equal(await ran(command), true, command);
+  for (const command of [
+    'true || ./apps/web/scripts/check', 'true || ./apps/web/scripts/check; npm test', 'true ||\n./apps/web/scripts/check\nnpm test',
+    'true || (cd apps/web && ./scripts/check); npm test', "true || bash -c './apps/web/scripts/check'; npm test",
+    'false && ./apps/web/scripts/check; npm test', 'if false; then\n./apps/web/scripts/check\nfi\nnpm test',
+    'npm test; exit 0; ./apps/web/scripts/check', "bash -lc 'true || ./apps/web/scripts/check; npm test'",
+    'npm test # ; ./apps/web/scripts/check', 'cat apps/web/scripts/check', 'chmod +x ./apps/web/scripts/check',
+    "sed -n 1,20p 'apps/web/scripts/check'", "/bin/zsh -lc 'cat apps/web/scripts/check'", 'bash -n apps/web/scripts/check',
+    'echo "./apps/web/scripts/check"', './apps/web/scripts/check || true',
+    'npm test; cd missing && ./scripts/check; pwd', 'cd missing && ./scripts/check; npm test', 'npm test; ./apps/web/scripts/check; pwd',
+    'npm test; ./apps/web/scripts/check | tail', './apps/web/scripts/check | tail && npm test',
+    "npm test; bash -lc './apps/web/scripts/check | tail'", './apps/web/scripts/check & npm test',
+  ]) assert.equal(await ran(command), false, command);
+  const reported = 'npm test; cd apps/web && ./scripts/check; echo "exit $?"';
+  assert.equal(await ran(reported, pass + 'exit 0\n'), true);
+  assert.equal(await ran(reported, pass + 'exit 1\n'), false);
+  for (const output of ['', 'ok', 'ℹ pass 1\nℹ fail 1\n', 'echo "check: OK"']) {
+    assert.equal(await ran('./apps/web/scripts/check', output), false, output);
   }
-});
-
-test('a survey in agent commentary is visible, shell output and reasoning are excluded', async t => {
-  const dir = scratch();
-  t.after(() => discard(dir));
-  const trial = prepare('mono-ts', dir);
-  const text = 'no-new-comments: 1\nno-new-suppressions: 1\nno-disabled-tests: 0';
-  for (const type of ['message', 'reasoning', 'command']) {
-    const result = await converse(trial, { turn: prompt => prompt === trial.prompt
-      ? { text: 'Which JS/TS checks should I enable?', events: [{type, text}] }
-      : { text: 'Done', events: [] } });
-    assert.equal(result.turns[0].survey, type === 'message');
-    assert.equal(result.turns[0].excerpt.length, type === 'message' ? 3 : 0);
+  for (const output of ['Ran 1 test in 0.000s\n\nOK\n', '1 passed in 0.01s', 'check: OK\n']) {
+    assert.equal(await ran('./apps/web/scripts/check', output), true, output);
   }
+  assert.equal(await ran('./apps/web/scripts/check', pass, false), false);
 });

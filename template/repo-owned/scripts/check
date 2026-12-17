@@ -5,9 +5,6 @@ set -euo pipefail
 SCOPE_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$SCOPE_DIR"
 
-echo "==> Ratchet checks"
-./scripts/ratchet.sh
-
 # TODO: Replace with your repository's real lint, typecheck, test, and build commands.
 # Example (Node/TypeScript):
 #   pnpm lint
