@@ -13,7 +13,9 @@ Run this before pushing and opening any PR.
   3. Links to external specs, issues, or upstream bugs
   4. Non-obvious behavior forced by an external dependency you cannot reshape
   5. Active `ratchet-ignore` lines with reason, expiry date, and approver
-- **Keep each commit green.** Follow the repo's commit rules, including required scopes and ticket footers. Otherwise use `type(scope): subject`. Run a regression test against the broken code first and commit it with the fix.
+- **Order small commits so reviewers can verify each step.** Follow the repo's commit rules, including required scopes and ticket footers. Otherwise use `type(scope): subject`.
+  - For a bug fix, a focused regression test can fail for the expected reason in its own commit. Follow it immediately with the fix in the same PR.
+  - For a refactor, remove dead code before reshaping what remains. Keep the pinned behavior checks and `./scripts/check` green after every step.
 
 ## 2. Blast-radius check (conditional, 5 minutes)
 
@@ -30,6 +32,8 @@ Run `./scripts/check` and confirm zero errors. For user-facing changes, run the 
 Follow the repository’s PR template, including its title and headings. Aim for fewer than 40 lines in the summary. The optional linter checks headings and flags missing or boilerplate content.
 
 Compare the expected outcome with what you observed, using the template’s evidence section if present. Give the command or steps to reproduce it. Identify the revision, environment and any simulated inputs where they affect the claim. State what remains unverified and why.
+
+For bug fixes, include the failing and passing output from the same repro.
 
 Choose evidence reviewers can inspect and safely share. Check that linked material is accessible to them. Keep incidental reports and recordings out of the source tree.
 
@@ -49,5 +53,6 @@ Optional headings (include only when non-empty; drop empty ones):
 Reviewers focus on:
 - The change addresses the stated user problem.
 - The evidence supports each claim within the scope actually tested.
+- Before merging, verify that the final PR head passes `./scripts/check` and all required CI checks. Recheck after any changes to the head.
 - Core types, boundaries, and data shapes are clean.
 - **Gate changes require explicit human approval:** any edit to `ratchet.baseline`, `.eng-playbook-js-checks.json`, `scripts/check`, lint/typecheck configs, `.github/workflows/`, `CODEOWNERS`, or the `AGENTS.md` Rule Table must be justified and approved by a human owner.
