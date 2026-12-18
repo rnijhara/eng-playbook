@@ -72,12 +72,16 @@ Engineers only need to remember **one** skill: **`/work`** (and even if they for
 | **2. Understand** | Read-only trace of runtime behavior and git/PR history before touching unfamiliar code. | `work` -> `playbooks/investigation.md` |
 | **3. Build** | Enforces repro-first bug fixes, data-shape-first features, and contract-pinned refactors. | `work` -> `bug-fix.md`, `feature.md`, `refactoring.md` |
 | **4. Verify** | Single local/CI command (`./scripts/check`) + live app verification (`verify-<app>`) + opt-in formal verification (`verify-<property>`) for the scariest ~5%. | `scripts/check`, `create-verification-skill`, `create-formal-verification-skill` |
-| **5. Review & Ship** | Small green commits, comment/slop cleanup, blast-radius check on high-risk seams, short PR briefing, human approval on gate files. | `work` -> `opening-a-pr.md` |
+| **5. Review & Ship** | Small, ordered commits, comment/slop cleanup, blast-radius check on high-risk seams, short PR briefing, human approval on gate files. | `work` -> `opening-a-pr.md` |
 | **6. Compound (Rule of Two)** | Any mistake or review comment seen **twice** becomes a permanent guardrail (architecture -> types/lint -> behavioral test -> Rule Table). | `correct`, `maintain-*-verification-skill` |
 
 ---
 
 ## What Counts as Verification Proof
+
+For a bug fix, a focused regression test can show the failure in Git history. Commit the failing test first and the fix immediately after it in the same PR. Include the failing and passing output from the same reproduction, even when there's no test to commit.
+
+For a behavior-preserving refactor, keep the pinned behavior checks and `./scripts/check` green after every step. Before merging any PR, verify that `./scripts/check` and all required CI checks pass on the final PR head.
 
 Use this bar when filling in `## Verification` on every PR:
 

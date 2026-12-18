@@ -3,6 +3,8 @@
 
 ## Verification
 <!-- Required: paste real proof, never "tests pass" or "N/A" alone.
+  For bug fixes, include the same repro steps with failing output before the fix and passing output after it.
+
   - Web UI: live flow run + screenshot/video
   - Backend/API: real request/response + DB readback
   - CLI: real command invocation + output on fixture
