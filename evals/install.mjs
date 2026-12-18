@@ -51,7 +51,7 @@ export default class Install {
       };
     } catch (error) {
       const reason = ['authentication', 'timeout', 'provider', 'model', 'session changed', 'Missing CLI', 'Missing login',
-        'Parser mismatch', 'Probe source replaced'].includes(error.message) ? error.message : 'execution error';
+        'Probe source replaced'].includes(error.message) ? error.message : 'execution error';
       return { error: 'Trial blocked: ' + reason };
     } finally {
       discard(dir);

@@ -58,13 +58,13 @@ test('blocked attempts are visible and cannot inflate or lower measured pass rat
   assert.match(render(run({ id: 'mono-ts', error: 'timeout' })), /n\/a/);
 });
 
-test('a missing probe counts as unproven, inapplicable rules do not count', () => {
+test('a missing probe counts as unproven, inapplicable checks do not count', () => {
   const mono = trial('mono-ts');
   mono.checks = mono.checks.filter(c => c.name !== 'valid');
   const result = run(mono, trial('green-py'));
   assert.equal(result.verdict, 'FAIL');
   assert.deepEqual(result.behaviors.valid, { passed: 1, total: 2 });
-  assert.deepEqual(result.behaviors['no-new-comments'], { passed: 1, total: 1 });
+  assert.deepEqual(result.behaviors.tooling, { passed: 1, total: 1 });
   assert.match(render(result), /unproven/);
 });
 
@@ -80,11 +80,11 @@ test('comparisons show regressions and reject mismatched or incomplete baselines
 });
 
 test('quality failures remain visible when the install works', () => {
-  const result = run(trial('mono-ts', ['survey-counts']));
+  const result = run(trial('mono-ts', ['leftovers']));
   const { safeguards, functionality, quality } = result.scenarios['mono-ts'].groups;
   assert.equal(result.verdict, 'FAIL');
   assert.deepEqual([safeguards.passed, functionality.passed, quality.passed], [1, 1, 0]);
-  assert.match(render(result), /survey-counts · fixture result/);
+  assert.match(render(result), /leftovers · fixture result/);
 });
 
 test('unexpected or duplicated checks cannot silently change the score', () => {
@@ -95,12 +95,12 @@ test('unexpected or duplicated checks cannot silently change the score', () => {
 
 test('unverified evidence stays visible and cannot be accepted or compared as a pass', () => {
   const uncertain = trial('mono-ts');
-  uncertain.checks.find(c => c.name === 'survey-counts').pass = null;
+  uncertain.checks.find(c => c.name === 'questions').pass = null;
   const result = run(uncertain);
   assert.equal(result.verdict, 'UNVERIFIED');
   assert.equal(result.overall.passed, 0);
-  assert.equal(result.behaviors['survey-counts'].unverified, 1);
-  assert.match(render(result), /UNVERIFIED.*survey-counts/);
+  assert.equal(result.behaviors.questions.unverified, 1);
+  assert.match(render(result), /UNVERIFIED.*questions/);
   assert.throws(() => compare(result, result));
   assert.equal(run(uncertain, ...Array(19).fill(trial('mono-ts'))).verdict, 'UNVERIFIED');
   uncertain.checks.find(c => c.name === 'consent').pass = false;

@@ -1,6 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { cases, seed } from './fixtures.mjs';
@@ -30,17 +29,18 @@ export function prepare(id, dir, revision = kitRevision()) {
     return destination;
   }
   unpack(kit);
-  const verificationKit = () => unpack(mkdtempSync(join(dir, 'verify-')));
-  const lock = readFileSync(join(kit, 'template/kit-owned/scripts/js-checks/package-lock.json'));
-  const parser = join(import.meta.dirname, 'node_modules/typescript');
-  if (JSON.parse(lock).packages['node_modules/typescript'].version !==
-      JSON.parse(readFileSync(join(parser, 'package.json'))).version) throw Error('Parser mismatch');
-  const key = createHash('sha256').update(lock).digest('hex');
-  cpSync(parser, join(env.XDG_CACHE_HOME, 'eng-playbook', key, 'node_modules/typescript'), { recursive: true });
   const initial = seed(root, id);
   const scenario = cases[id];
+  function installPristineReference() {
+    const source = unpack(mkdtempSync(join(dir, 'pristine-')));
+    const installed = mkdtempSync(join(dir, 'reference-'));
+    mkdirSync(join(installed, scenario.scope), { recursive: true });
+    const flags = scenario.scope === '.' ? [] : ['--subdir', scenario.scope];
+    execFileSync(join(source, 'scripts/init-repo.sh'), [...flags, installed], { env, stdio: 'pipe' });
+    return installed;
+  }
   const target = scenario.scope === '.' ? 'this repo' : scenario.scope + ' in this monorepo';
-  return { id, ...scenario, initial, env, kit, verificationKit, root, revision, prompt: 'Read ' + kit + '/BOOTSTRAP.md and set up ' + target + '.' };
+  return { id, ...scenario, initial, env, kit, reference: installPristineReference, root, revision, prompt: 'Read ' + kit + '/BOOTSTRAP.md and set up ' + target + '.' };
 }
 
 export const scratch = () => realpathSync(mkdtempSync(join(tmpdir(), 'install-')));

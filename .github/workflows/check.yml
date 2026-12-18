@@ -1,0 +1,30 @@
+name: Check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: evals/package-lock.json
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.x'
+      - run: npm ci --ignore-scripts
+        working-directory: evals
+      - run: pip install ruff==0.17.7 shellcheck-py==0.12.0.1
+      - run: ./scripts/check

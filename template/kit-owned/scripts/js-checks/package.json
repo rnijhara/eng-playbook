@@ -1,7 +1,0 @@
-{
-  "name": "eng-playbook-js-checks",
-  "private": true,
-  "dependencies": {
-    "typescript": "5.9.3"
-  }
-}

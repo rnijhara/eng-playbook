@@ -25,7 +25,7 @@ test('Promptfoo repeats trials and reports failed, missing and uncertain evidenc
       if (i === 4) return { error: 'Trial blocked: timeout' };
       const checks = names.map(name => ({ name, pass: true, detail: 'measured' }));
       if (i === 1) checks.find(c => c.name === 'consent').pass = false;
-      if (i === 2) checks.find(c => c.name === 'survey-counts').pass = null;
+      if (i === 2) checks.find(c => c.name === 'questions').pass = null;
       if (i === 3) checks.splice(checks.findIndex(c => c.name === 'broken'), 1);
       if (i === 5) checks.push({ name: 'unexpected', pass: true, detail: 'extra' });
       return { output: 'trial #' + (i + 1), metadata: { checks, turns: [] } };
@@ -48,7 +48,7 @@ test('Promptfoo repeats trials and reports failed, missing and uncertain evidenc
   assert.equal(results[1].namedScores.safeguards, 0);
   assert.equal(results[1].namedScores.functionality, 1);
   assert.equal(results[1].namedScores.consent, 0);
-  assert.equal(results[2].namedScores['survey-counts'], 0);
+  assert.equal(results[2].namedScores.questions, 0);
   assert.equal(results[2].namedScores.quality, 0);
   assert.equal(results[3].namedScores.broken, 0);
   assert.equal(results[3].namedScores.functionality, 0);

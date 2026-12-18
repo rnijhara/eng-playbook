@@ -34,7 +34,7 @@ if (mode === 'compare') {
 
 function suiteHash() {
   const hash = createHash('sha256');
-  const files = globSync(['*.mjs', 'providers/*.mjs', 'package-lock.json'], { exclude: ['*.test.mjs'] });
+  const files = globSync(['*.mjs', 'providers/*.mjs', 'package-lock.json'], { exclude: ['*.test.mjs', 'eslint.config.mjs'] });
   for (const file of files.sort()) hash.update(file).update(readFileSync(file));
   return hash.digest('hex').slice(0, 12);
 }

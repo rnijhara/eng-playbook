@@ -5,10 +5,7 @@ set -euo pipefail
 SCOPE_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$SCOPE_DIR"
 
-echo "==> Ratchet checks"
-./scripts/ratchet.sh
-
-# TODO: Replace with your repository's real lint, typecheck, test, and build commands.
+# TODO: Replace the failure below with your repository's real lint, typecheck, test, and build commands.
 # Example (Node/TypeScript):
 #   pnpm lint
 #   pnpm typecheck
@@ -25,4 +22,5 @@ echo "==> Ratchet checks"
 #   go test ./...
 #   go build ./...
 
-echo "check: OK"
+echo "Error: scripts/check is not wired yet. Replace this failure with your real lint, typecheck, test, and build commands." >&2
+exit 1
