@@ -74,7 +74,7 @@ For a bug fix, a focused regression test can show the failure in Git history. Co
 
 For a behavior-preserving refactor, keep the pinned behavior checks and `./scripts/check` green after every step. Before merging any PR, verify that `./scripts/check` and all required CI checks pass on the final PR head.
 
-Use this bar when filling in `## Verification` on every PR:
+Use this bar when filling in `## Proof` on every PR:
 
 | Surface | Acceptable proof | Not acceptable |
 | :--- | :--- | :--- |

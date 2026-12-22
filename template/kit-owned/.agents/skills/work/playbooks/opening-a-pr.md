@@ -22,7 +22,7 @@ Run this before pushing and opening any PR.
 
 Run this whenever the diff touches **DB schemas/stored JSON, auth/permissions, wire/API formats, framework/SDK bumps, or feature flags**:
 1. Identify the 1 or 2 safety facts the change relies on (what grep will not show, such as old stored rows, teardown timing, or dependency internals).
-2. Prove each safety fact by running real code or a quick test against the pinned code/data (never trust a static read alone). If you cannot run it, mark it `unproven` in the repository’s risk section or `## Blast Radius`.
+2. Prove each safety fact by running real code or a quick test against the pinned code/data (never trust a static read alone). If you cannot run it, mark it `unproven` in the template’s evidence section or `## Proof`.
 
 ## 3. Run full local/CI parity
 
@@ -32,22 +32,21 @@ Run `./scripts/check` and confirm zero errors. For user-facing changes, run the 
 
 Follow the repository’s PR template, including its title and headings. Aim for fewer than 40 lines in the summary.
 
-Compare the expected outcome with what you observed, using the template’s evidence section if present. Give the command or steps to reproduce it. Identify the revision, environment and any simulated inputs where they affect the claim. State what remains unverified and why.
+Compare the expected outcome with what you observed, using the template’s evidence section if present. Give the command or steps to reproduce it. Label any simulated inputs. Mention the environment only when it affects the claim, such as a check against a shared dev database. Leave out commit hashes and tool versions, because CI and the repo already record them. State what remains unverified and why.
 
 For bug fixes, include the failing and passing output from the same repro.
 
 Choose evidence reviewers can inspect and safely share. Check that linked material is accessible to them. Keep incidental reports and recordings out of the source tree.
 
-If there is no template, use title `type(scope): subject` and open ready (`draft: false` unless explicitly WIP). Include both of the following headings.
+If there is no template, use title `type(scope): subject` and open ready (`draft: false` unless explicitly WIP). Include these headings:
 
-- `## Why` (the goal or user problem in 1 to 3 sentences)
-- `## Verification` (the evidence above)
+- `## What and why` (the ticket link if there is one, then what changes, for whom, and why)
+- `## Proof` (the evidence above)
+- `## How to test` (steps a reviewer can follow, and what they should see)
 
-Optional headings (include only when non-empty; drop empty ones):
-- `## What changed`
-- `## Scope`
+Add these only when they apply:
 - `## Tradeoffs` (only rejected alternatives a reviewer would otherwise ask about; for cross-PR decisions, also link a `decision`-labeled issue)
-- `## Blast Radius`
+- `## Rollback` (how to undo the change when reverting the PR is not enough)
 
 ## 5. Reviewer checklist (what humans check)
 
