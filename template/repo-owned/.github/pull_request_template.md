@@ -1,33 +1,25 @@
-## Why
-<!-- Required: 1 to 3 sentences explaining the user problem or goal. -->
+## What and why
 
-## Verification
-<!-- Required: paste real proof, never "tests pass" or "N/A" alone.
-  For bug fixes, include the same repro steps with failing output before the fix and passing output after it.
+<!-- Ticket link if there is one, then 2 or 3 plain sentences: what changes, for whom, and why. -->
 
-  - Web UI: live flow run + screenshot/video
-  - Backend/API: real request/response + DB readback
-  - CLI: real command invocation + output on fixture
-  - Infra/CDK: synth + diff + policy/smoke check
-  - Perf: alternating runs with median, range, and named limiter
--->
+## Proof
 
-<!-- Optional headings below: delete any that are empty so the PR stays under 40 lines. -->
+<!-- Show it working, using fictional data. Never just "tests pass".
+UI: before and after screenshots, or a short video. Include mobile if the layout changed.
+Bug fix: the same steps failing before and passing after.
+Everything else: the command you ran and what it printed.
+Say what you didn't check. -->
 
-## What changed
+## How to test
+
+<!-- Steps a reviewer can follow, and what they should see.
+For permission changes, also say what must stay hidden. -->
 
 ## Tradeoffs
-<!-- Only rejected alternatives a reviewer would otherwise ask about. For cross-PR decisions, link a `decision`-labeled issue. -->
 
-## Blast Radius
-<!-- Required if touching DB schema/stored JSON, auth, wire formats, deps, or feature flags. Note what safety fact you proved by running code (or label unproven). -->
+<!-- Delete this section unless a reviewer would ask why you didn't do it another way. -->
 
-<details>
-<summary>Reviewer Checklist</summary>
+## Rollback
 
-- [ ] Intent matches `## Why`
-- [ ] `## Verification` contains real observed proof (not just "tests pass")
-- [ ] Core types, boundaries, and data shapes are clean
-- [ ] Any edit to gate files (`scripts/check`, lint configs, `.github/workflows/`, `AGENTS.md` Rule Table) is explicitly justified and human-approved
-
-</details>
+<!-- Delete this section if reverting the PR is enough.
+Keep it for migrations, published data or permissions, and infrastructure changes: say how to undo them. -->
