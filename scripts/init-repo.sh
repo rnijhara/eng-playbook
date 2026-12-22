@@ -18,8 +18,7 @@ Usage:
 
 Installs kit skills into .agents/skills, merges the managed AGENTS.md block, and creates
 CLAUDE.md, scripts/check, and the PR template only when they are missing.
-CI workflows are never created or changed, except that updating a v0.2.x root install removes
-the pr-lint.yml workflow the kit installed.
+CI workflows are never created or changed.
 
 Options:
   --update             Update kit-owned files, refresh the managed AGENTS.md block, and remove kit
@@ -125,32 +124,15 @@ is_skill_link_entry() {
   [[ "$1" == "$CLAUDE_REL"/* && "${1#"$CLAUDE_REL"/}" != */* ]]
 }
 
-is_v02_skill_copy() {
-  case "$1" in
-    .claude/skills/work/* | .claude/skills/correct/*) ;;
-    .claude/skills/create-verification-skill/* | .claude/skills/maintain-verification-skill/*) ;;
-    .claude/skills/create-formal-verification-skill/* | .claude/skills/maintain-formal-verification-skill/*) ;;
-    *) return 1 ;;
-  esac
-}
-
-is_v02_helper() {
-  case "$1" in
-    scripts/ratchet.sh | scripts/pr-lint.py | scripts/js-checks/*) ;;
-    .github/workflows/pr-lint.yml) [[ -z "$SUBDIR" ]] ;;
-    *) return 1 ;;
-  esac
-}
-
 is_prunable_kit_path() {
   [[ "$1" == "$SCOPE_PREFIX"* && "/$1/" != */../* && "/$1/" != */./* && "/$1/" != *//* ]] || return 1
   local scoped="${1#"$SCOPE_PREFIX"}"
   case "$scoped" in
     .agents/skills/verify-* | .claude/skills/verify-*) return 1 ;;
     .agents/skills/*) ;;
-    .claude/skills/*/*) is_v02_skill_copy "$scoped" ;;
+    .claude/skills/*/*) return 1 ;;
     .claude/skills/*) ;;
-    *) is_v02_helper "$scoped" ;;
+    *) return 1 ;;
   esac
 }
 
@@ -182,20 +164,6 @@ refuse_unrecognized_manifest_paths() {
       printf '  %s\n' "${UNRECOGNIZED[@]}"
       echo "Nothing was changed. If the app moved, correct the path prefix on these lines. Otherwise remove the"
       echo "lines, and delete the files yourself if they are no longer needed. Then rerun."
-    } >&2
-    exit 1
-  fi
-}
-
-refuse_check_that_calls_removed_ratchet() {
-  if contains "${SCOPE_PREFIX}scripts/ratchet.sh" ${OLD_MANIFEST[@]+"${OLD_MANIFEST[@]}"} &&
-    [[ -f "$SCOPE_DIR/scripts/check" ]] &&
-    [[ "$(sed -E 's/(^|[[:space:]])#.*//' "$SCOPE_DIR/scripts/check")" == *ratchet.sh* ]]; then
-    {
-      echo "Error: ${SCOPE_PREFIX}scripts/check still calls ratchet.sh, which this version removes."
-      echo "Nothing was changed. Remove that call, keep your other commands, and rerun."
-      echo "After updating, you can also delete these v0.2.x leftovers from ${SUBDIR:-the repo root}:"
-      echo "  ratchet.baseline, .eng-playbook-version, .eng-playbook-revision, .eng-playbook-pr-sections"
     } >&2
     exit 1
   fi
@@ -322,7 +290,6 @@ preflight_without_changes() {
   collect_requested_links
   collect_stale_kit_paths
   refuse_removals_without_update
-  refuse_check_that_calls_removed_ratchet
   refuse_symlinked_install_paths
 }
 

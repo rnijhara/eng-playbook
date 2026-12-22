@@ -32,19 +32,10 @@ It inspects your stack and history, asks a few setup choices (CI, starter guardr
 | `--subdir <relpath>` | Installs everything inside one monorepo app. Pass it again on `--update`. |
 | `--link-claude` | Symlinks each kit skill from `.claude/skills/` to `.agents/skills/` so Claude Code lists it as a native `/skill`. Custom skills already there are kept, and `--update` preserves the links. For macOS and Linux (Windows needs git symlink support). |
 
-The installer never creates or changes CI workflows, with one exception: updating a v0.2.x root install removes the kit-managed `pr-lint.yml`. If running Option B manually, finish in your target repo by:
+The installer never creates or changes CI workflows. If running Option B manually, finish in your target repo by:
 1. Wiring your lint, typecheck, test, and build commands in `./scripts/check`. It fails until you do.
 2. Filling in the 1-line summary and Commands in `AGENTS.md`.
 3. Running `./scripts/check` locally, then calling it from your CI when you are ready.
-
-### Upgrading from v0.2.x
-
-The ratchet, PR lint, and JS/TS check scripts no longer ship, so `--update` removes them. Before updating:
-1. Remove the `./scripts/ratchet.sh` call from your `scripts/check`. The update stops without changing anything until you do. Move rules you still need into your native linter.
-2. With `--subdir`, delete any root `.github/workflows/pr-lint-<app>.yml` yourself and drop its line from the app's `.eng-playbook-manifest`. Updates never delete files outside the app.
-3. If you used `--skills-dir` with a folder other than `.agents/skills` or `.claude/skills`, delete the old kit skills there and drop their lines from the manifest. The update lists them.
-
-After updating, delete what is left over: `ratchet.baseline`, `.eng-playbook-version`, `.eng-playbook-revision`, `.eng-playbook-pr-sections`, and `.eng-playbook-js-checks.json`. `CODEOWNERS` and `check*.yml` workflows are yours to keep or edit.
 
 ### Starter guardrails
 
