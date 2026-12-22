@@ -12,7 +12,7 @@ Run this before pushing and opening any PR.
   2. Public API / library doc comments
   3. Links to external specs, issues, or upstream bugs
   4. Non-obvious behavior forced by an external dependency you cannot reshape
-  5. Active `ratchet-ignore` lines with reason, expiry date, and approver
+  5. Approved lint or type suppressions with a reason, expiry date, and approver
 - **Order small commits so reviewers can verify each step.** Follow the repo's commit rules, including required scopes and ticket footers. Otherwise use `type(scope): subject`.
   - For a bug fix, a focused regression test can fail for the expected reason in its own commit. Follow it immediately with the fix in the same PR.
   - For a refactor, remove dead code before reshaping what remains. Keep the pinned behavior checks and `./scripts/check` green after every step.
@@ -29,7 +29,7 @@ Run `./scripts/check` and confirm zero errors. For user-facing changes, run the 
 
 ## 4. Write the PR briefing
 
-Follow the repository’s PR template, including its title and headings. Aim for fewer than 40 lines in the summary. The optional linter checks headings and flags missing or boilerplate content.
+Follow the repository’s PR template, including its title and headings. Aim for fewer than 40 lines in the summary.
 
 Compare the expected outcome with what you observed, using the template’s evidence section if present. Give the command or steps to reproduce it. Identify the revision, environment and any simulated inputs where they affect the claim. State what remains unverified and why.
 
@@ -55,4 +55,4 @@ Reviewers focus on:
 - The evidence supports each claim within the scope actually tested.
 - Before merging, verify that the final PR head passes `./scripts/check` and all required CI checks. Recheck after any changes to the head.
 - Core types, boundaries, and data shapes are clean.
-- **Gate changes require explicit human approval:** any edit to `ratchet.baseline`, `.eng-playbook-js-checks.json`, `scripts/check`, lint/typecheck configs, `.github/workflows/`, `CODEOWNERS`, or the `AGENTS.md` Rule Table must be justified and approved by a human owner.
+- **Gate changes require explicit human approval:** any edit to `scripts/check`, lint/typecheck configs or baselines, `.github/workflows/`, `CODEOWNERS`, or the `AGENTS.md` Rule Table must be justified and approved by a human owner.

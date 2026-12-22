@@ -40,7 +40,7 @@ Ask only for choices the user has yet to make, and wait for the answers before c
 
 ## Step 3: Install kit files deterministically
 
-Run `init-repo.sh` from `eng-playbook` (never copy or hand-write kit-owned files). It does not create or change CI workflows (updating a v0.2.x root install removes the kit's old `pr-lint.yml`):
+Run `init-repo.sh` from `eng-playbook` (never copy or hand-write kit-owned files). It does not create or change CI workflows:
 
 ```bash
 # Single-app repo:

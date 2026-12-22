@@ -244,13 +244,6 @@ class InstallerTest(TempDirTest):
             self.assertEqual(manifest.read_text(), entries)
             assert_custom_kept(claude)
 
-    def test_old_skill_copies_are_pruned_with_empty_directories(self):
-        copied = self.tmp / "copied"
-        write(copied / ".claude/skills/work/SKILL.md", "copied kit skill\n")
-        write(copied / ".eng-playbook-manifest", ".claude/skills/work/SKILL.md\n")
-        run([installer, "--update", str(copied)], copied)
-        self.assertFalse((copied / ".claude").exists())
-
     def test_unmanaged_and_repointed_links_stay_with_repo(self):
         owned = self.tmp / "owned"
         write(owned / "shared/SKILL.md", "# shared\n")
@@ -273,34 +266,9 @@ class InstallerTest(TempDirTest):
         self.assertFalse({".claude/skills/work", ".claude/skills/correct", ".claude/skills/old-skill"} & set(entries))
         self.assertIn(".claude/skills/create-verification-skill", entries)
 
-    def test_v02_upgrade_waits_until_check_stops_calling_ratchet(self):
-        for name, flags, scope in [("upgrade", [], ""), ("upgrade-mono", ["--subdir", "apps/web"], "apps/web")]:
-            repo = self.tmp / name
-            app = repo / scope
-            prefix = scope + "/" if scope else ""
-            app.mkdir(parents=True)
-            run([installer, *flags, str(repo)], repo)
-            write(app / "scripts/ratchet.sh", "#!/bin/sh\necho 'ratchet: OK'\n", 0o755)
-            write(app / "scripts/check", '#!/bin/sh\nset -e\ncd "$(dirname "$0")/.."\n./scripts/ratchet.sh\necho custom\n', 0o755)
-            write(app / "ratchet.baseline", "# rules\n")
-            with (app / ".eng-playbook-manifest").open("a") as mf:
-                mf.write(f"{prefix}scripts/ratchet.sh\n")
-            refused(["--update", *flags], repo, f"{prefix}scripts/check still calls ratchet.sh", "ratchet.baseline", ".eng-playbook-version")
-            self.assertIn("ratchet: OK", run([str(app / "scripts/check")], repo).stdout)
-            migrated = (app / "scripts/check").read_text().replace("./scripts/ratchet.sh\n", "# was ./scripts/ratchet.sh\n")
-            (app / "scripts/check").write_text(migrated)
-            run([installer, "--update", *flags, str(repo)], repo)
-            self.assertFalse((app / "scripts/ratchet.sh").exists())
-            self.assertEqual((app / "scripts/check").read_text(), migrated)
-            self.assertEqual((app / "ratchet.baseline").read_text(), "# rules\n")
-            self.assertEqual(run([str(app / "scripts/check")], repo).stdout, "custom\n")
-
     def test_only_update_removes_files_that_no_longer_ship(self):
         legacy = self.tmp / "legacy"
-        removed = [
-            "scripts/ratchet.sh", "scripts/pr-lint.py", "scripts/js-checks/run.cjs", ".github/workflows/pr-lint.yml",
-            ".agents/skills/old-skill/SKILL.md",
-        ]
+        removed = [".agents/skills/old-skill/SKILL.md", ".agents/skills/work/playbooks/old.md"]
         for f in removed:
             write(legacy / f, "old\n")
         write(legacy / ".eng-playbook-manifest", "\n".join(removed) + "\n")
@@ -353,9 +321,10 @@ class InstallerTest(TempDirTest):
         repo = self.tmp / "repo"
         repo.mkdir()
         run([installer, str(repo)], repo)
-        write(repo / ".github/workflows/pr-lint.yml", "name: PR lint\n")
+        stale = ".agents/skills/old-skill/SKILL.md"
+        write(repo / stale, "old\n")
         with (repo / ".eng-playbook-manifest").open("a") as mf:
-            mf.write(".github/workflows/pr-lint.yml\n")
+            mf.write(f"{stale}\n")
         copy = copy_kit(self.tmp / "kit")
         templates, copied_skills = "template/repo-owned", "template/kit-owned/.agents/skills"
 
@@ -377,20 +346,20 @@ class InstallerTest(TempDirTest):
         assert_update_refused(f"no eng-playbook marker block in {templates}/AGENTS.md")
         guide.write_text(original)
         run([str(copy / "scripts/init-repo.sh"), "--update", str(repo)], repo)
-        self.assertFalse((repo / ".github/workflows/pr-lint.yml").exists())
+        self.assertFalse((repo / stale).exists())
 
     def test_manifest_cannot_delete_files_outside_kit_ownership_and_scope(self):
         moved = self.tmp / "moved"
         for app in ("old", "new"):
             (moved / "apps" / app).mkdir(parents=True)
         run([installer, "--subdir", "apps/old", "--link-claude", str(moved)], moved)
-        write(moved / ".github/workflows/pr-lint-new.yml", "name: PR lint\n")
+        write(moved / ".github/workflows/check.yml", "name: Check\n")
         write(self.tmp / "outside.txt", "keep\n")
         relocated = (moved / "apps/old/.eng-playbook-manifest").read_text()
         for entries, expected in [
             ("apps/new/scripts/check\n", "apps/new/scripts/check"),
             (relocated, "apps/old/.agents/skills/work/SKILL.md"),
-            (".github/workflows/pr-lint-new.yml\n", ".github/workflows/pr-lint-new.yml"),
+            (".github/workflows/check.yml\n", ".github/workflows/check.yml"),
             ("apps/new/../old/AGENTS.md\n", "apps/new/../old/AGENTS.md"),
             (f"{self.tmp}/outside.txt", f"{self.tmp}/outside.txt"),
         ]:
