@@ -1,6 +1,6 @@
 ---
 name: correct
-description: "Turn repeated mistakes in this repo into permanent guardrails (Rule of Two). Climbs the 4-rung ladder: architecture, types/lint/ratchet, behavioral test, then AGENTS.md Rule Table last. Use when corrected on a repeat mistake or auditing git history for recurring bug classes."
+description: "Turn repeated mistakes in this repo into permanent guardrails (Rule of Two). Climbs the 4-rung ladder: architecture, types/lint, behavioral test, then AGENTS.md Rule Table last. Use when corrected on a repeat mistake or auditing git history for recurring bug classes."
 ---
 <!-- managed by eng-playbook, edit upstream -->
 
@@ -17,7 +17,7 @@ Trace the first wrong decision. Which example, default or API made it easy? Chec
 ## 2. Fix at the highest rung that holds
 
 1. **Architecture or data model:** Give each piece of state one owner and each task one supported way. Hide internals so the wrong import fails. Replace hand-synced lists with one source of truth. Delete old ways and dead code.
-2. **Types, lint, or ratchet:** Make illegal states fail to compile. If bad code still compiles, add a lint rule or an entry in `ratchet.baseline` (checked by `./scripts/ratchet.sh`) whose error message names the exact file, type, or function to use instead. Use a count ceiling to limit total violations. If every new occurrence is forbidden, check additions even when another violation is removed.
+2. **Types or lint:** Make illegal states fail to compile. If bad code still compiles, add a rule to the repo's native linter whose error message names the exact file, type, or function to use instead. If existing code already breaks the rule, record those violations in the linter's own baseline or suppression file so that new ones fail.
 3. **Behavioral test:** Write a test that passes the Two-Edit Test (fails if observable behavior breaks; stays green if only internals change). Rewrite or delete brittle mock tests.
 4. **Prose rule in `AGENTS.md` (last resort):** Only for genuine judgment calls. Nothing fails when someone skips prose.
 
@@ -28,8 +28,7 @@ Justify [gate changes](../work/playbooks/opening-a-pr.md#5-reviewer-checklist-wh
 - Fix the highest-impact classes in small, separate commits.
 - **Replay a real past mistake.** Confirm the check fails for the intended reason, then passes on the fix and a similar legitimate case.
 - Wire the rule into `./scripts/check`. Verify the same rule in CI when configured. Identify local-only checks explicitly.
-- Inline exceptions must sit on the offending line with a reason, an expiry date, and a human approver:
-  `ratchet-ignore: <rule_id> | <reason> | expires:YYYY-MM-DD | approved-by:@handle`
+- Inline exceptions use the linter's or type checker's own suppression syntax at the offending line, with a reason, an expiry date, and a human approver.
 
 ## 4. Review existing guidance
 

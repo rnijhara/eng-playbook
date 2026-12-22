@@ -16,6 +16,6 @@ Be scientific. Every shipped line must trace to observed runtime evidence. Belt-
 4. **Fix the fault and sibling sites:** Land the smallest production fix that resolves the root cause. For retries, webhooks, jobs, or writes, check **idempotency** (*"what if this runs twice or crashes halfway?"*). Check whether the same fault exists elsewhere in the repo.
 5. **Re-verify on the same surface.** Re-run the original repro where it failed, then run `./scripts/check`. An inconclusive result or a check on a different surface leaves the bug unverified. Include the repro steps and the actual failing and passing output in your report.
 6. **Show the regression in Git history.** When you have a focused regression test, commit the failing test first and follow it immediately with the fix in the same PR.
-7. **Check for repeats:** If this bug class has happened twice, run `../../correct/SKILL.md` so CI, types, or `ratchet.baseline` block it permanently.
+7. **Check for repeats:** If this bug class has happened twice, run `../../correct/SKILL.md` so types, lint, or a behavioral test block it permanently.
 
 Finish with `playbooks/opening-a-pr.md`.
