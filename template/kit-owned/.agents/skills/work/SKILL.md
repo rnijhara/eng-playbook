@@ -37,6 +37,11 @@ Apply these throughout every playbook:
 - **Test behavior, not implementation:** Every test must pass the **Two-Edit Test** (fails if observable behavior breaks; stays green if internals change). Prefer no new unit test over a brittle mock test.
 - **Idempotency & state isolation:** For jobs, webhooks, retries, or migrations, ask *"what if this runs twice or crashes halfway?"* Separate per-actor state before reaching for locks.
 - **Subtract first & build the lever:** Delete dead code and legacy callers in the same wave (no unused shims). Collapse wrappers so a reader can trace *"where does X come from?"* in under 30 seconds. For repetitive edits, do 1 unit by hand then write a small rerunnable script/codemod.
+- **Write for human readers:** You can follow dense code, but the people who review and maintain it need more help. Judge clarity by what a developer new to the file would understand, not by what you can.
+  - **Structure:** Group related things, and put what people will change in a plain named list, not in regexes or conditionals.
+  - **Names:** Name files, functions, config blocks and rules by their purpose, in plain words.
+  - **Descriptions:** Fill in the tool's own `name`, `description` or `message` field where it has one. These are real fields, not comments. Error messages say what to do instead.
+  - **Less custom code:** Use a tool's built-in feature before writing your own.
 - **No comment slop:** Do not write narrating, changelog, or workaround comments (fix the root cause or clarify via naming/types instead). Keep only license headers, public API doc comments, external-dep quirks, reference links, and approved lint or type suppressions.
 - **Encode lessons in structure (Rule of Two):** When corrected on a mistake that has happened before (or sits unenforced in `AGENTS.md`), run `../correct/SKILL.md`.
 

@@ -13,6 +13,7 @@ Run this before pushing and opening any PR.
   3. Links to external specs, issues, or upstream bugs
   4. Non-obvious behavior forced by an external dependency you cannot reshape
   5. Approved lint or type suppressions with a reason, expiry date, and approver
+- **Reread as a human reviewer:** Read each changed file from the top, including config and scripts. If a developer would need to ask what something does, restructure it, rename it, or fill in the tool's own `name`, `description` or `message` field. Don't add a comment to explain it, unless it's one of the kinds allowed above. If the reason can't be shown in code, put it in the PR description.
 - **Order small commits so reviewers can verify each step.** Follow the repo's commit rules, including required scopes and ticket footers. Otherwise use `type(scope): subject`.
   - For a bug fix, a focused regression test can fail for the expected reason in its own commit. Follow it immediately with the fix in the same PR.
   - For a refactor, remove dead code before reshaping what remains. Keep the pinned behavior checks and `./scripts/check` green after every step.
@@ -55,4 +56,5 @@ Reviewers focus on:
 - The evidence supports each claim within the scope actually tested.
 - Before merging, verify that the final PR head passes `./scripts/check` and all required CI checks. Recheck after any changes to the head.
 - Core types, boundaries, and data shapes are clean.
+- A developer new to the code can follow every changed file, including config and scripts, without asking the author or an agent.
 - **Gate changes require explicit human approval:** any edit to `scripts/check`, lint/typecheck configs or baselines, `.github/workflows/`, `CODEOWNERS`, or the `AGENTS.md` Rule Table must be justified and approved by a human owner.
