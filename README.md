@@ -61,7 +61,7 @@ Engineers only need to remember **one** skill: **`/work`** (and even if they for
 | Task | What happens |
 | :--- | :--- |
 | **Simple** (a question, a typo, an obvious small change) | The agent answers or does it directly. No playbook. |
-| **Real work** (a bug, feature or refactor) | It follows a playbook. One subagent builds, and another reruns the proof and tries to break it. |
+| **Real work** (a bug, feature or refactor) | It follows a playbook. One agent builds it. Another reviews it, tries to break it and writes the proof. |
 | **Large** (more than one PR) | It lists the PRs in order and waits for a yes before coding. |
 
 The builder and the checker can be different tools or models. Without subagents, a fresh session does the check.
@@ -81,7 +81,7 @@ What else is there:
 
 ## What Counts as Proof
 
-Every PR shows the change working on the real thing and says how the test setup differs from real use. The table of good proof for each kind of change is in [`opening-a-pr.md`](template/kit-owned/.agents/skills/work/playbooks/opening-a-pr.md#3-prove-it), so it's installed in every repo.
+Every PR has a small table: what the change should do, what happened and the proof. An agent that didn't write the code fills it in from its own runs, and a person decides whether to merge. The format is in [`opening-a-pr.md`](template/kit-owned/.agents/skills/work/playbooks/opening-a-pr.md#3-prove-it).
 
 ---
 

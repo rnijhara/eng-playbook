@@ -15,23 +15,24 @@ Do this for changes to stored data, sign-in, permissions, shared APIs, feature f
 
 ## 3. Prove it
 
-Run `./scripts/check` and the repo's `verify-*` skill if it has one, then show evidence:
+Run `./scripts/check`, and the repo's `verify-*` skill if it has one. Then the checker writes the proof from its own runs, so the reviewer can see that the change works.
 
-| Change | Good proof | Not enough |
+Add one row for each thing the change should do, must not change or must never do. A small change may need only one.
+
+| It should | What happened | Proof |
 | :--- | :--- | :--- |
-| UI | Screenshots or a video of the real flow | "Looks good locally" |
-| API or backend | A real request, its response and what was stored | "Unit tests pass" |
-| Command or script | The real command and its output | "It compiles" |
-| Infrastructure | The planned changes, plus a check of the result | "Template generated" |
-| Speed | Old and new, run in turns, on what the user waits for. Name what limits it. | One fast run |
+| Export every order | The file downloads with all 1,204 orders | Screenshot, query and row count |
+| Refuse people without access | It returned "not found" and read nothing | Response and log lines |
 
-Say how your test setup differs from real use: network, data, account or load. Say what you didn't check.
+- If people will see the change, add screenshots or a short video, before and after. Attach them to the PR, don't commit them.
+- Put the details in a collapsed section: only what proves the row, and how to check it again.
+- If you say something got better, such as faster or cheaper, compare before and after under the same conditions.
+- Say what the checker tried to break and what it found.
+- Say how the test setup differs from real use, and what wasn't checked.
 
 ## 4. Write the PR
 
 Use the repo's template. Without one, use `What and why`, `Proof` and `How to test`. Add `Tradeoffs` or `Rollback` only when needed. Write it in plain words, short enough to read in a couple of minutes. Put long output in a collapsed section.
-
-If people will see the change, add screenshots or a short video, before and after. Attach them to the PR, don't commit them. If you can't attach them, say so in the PR.
 
 List any behavior that wasn't in the request, such as something copied from another project. Put work that must happen after merge in the team's tracker and link it.
 

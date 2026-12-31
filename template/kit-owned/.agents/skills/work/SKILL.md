@@ -37,7 +37,17 @@ Other skills, in sibling folders:
 
 In a few lines, say what should change, how you'll know it's done and what must stay the same. Then start. Ask only if the answer changes what you build.
 
-## 3. Know who decides
+## 3. Who does what
+
+| Role | Who | Job |
+| :--- | :--- | :--- |
+| Owner | A person | Asks for the work and decides what the product does |
+| Lead | The agent the owner talks to | Plans the work, decides what to fix and opens the PR |
+| Builder | One or more other agents | Writes the code |
+| Checker | One or more agents that didn't write the code | Reviews it, tries to break it and writes the proof |
+| Reviewer | A person | Reads the proof, looks at the code where needed and decides whether to merge |
+
+The owner and the reviewer can be the same person. For simple tasks, the lead does the work alone.
 
 - **You decide** technical choices you can undo. If running something would settle it, run it instead of asking.
 - **The owner decides** what the product does. If nobody asked for a behavior, stored data or a step that can block work, suggest it and don't build it. "Another project does it" is a reason to suggest it, not a yes.

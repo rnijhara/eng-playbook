@@ -2,8 +2,6 @@
 
 # Playbook: Build and Check
 
-The agent the user talks to is the lead. The lead owns the result, one subagent builds it, and a different one checks it.
-
 ## Lead
 
 1. **Brief a builder.** Give it the goal, the done check, what must stay the same, the design and the files it may touch.
@@ -23,14 +21,12 @@ The builder and the checker can be different tools or models. If your tool has n
 
 ## Checker
 
-- Try to break the change. Don't fix it.
-- Run the steps yourself. Then try bad inputs, missing permissions, running it twice and what should not have changed.
-- Break the code on purpose in a scratch copy. The tests should fail.
-- Use realistic data and the real environment where you can.
-- Report only what you proved, with the command and its output. Leave out style and guesses. "Found nothing" is a good answer.
+- **Review it.** Does the code do what was asked and nothing more? Could a new developer follow it?
+- **Try to break it.** Run the steps yourself. Then try bad inputs, missing permissions, running it twice and what should not have changed. Break the code on purpose in a scratch copy. The tests should fail.
+- **Write the proof** for the PR from your own runs. Use realistic data and the real environment where you can.
+- Don't fix anything. For a bug, show the command and its output. Leave out personal taste. "Found nothing" is a good answer.
 
 ## Builder and checker
 
 - Do the work yourself. Don't start other agents.
 - The brief is the whole bar. Don't add checks, approvals or documents to it.
-- Work in your own copy or branch when others are editing the same repo.
