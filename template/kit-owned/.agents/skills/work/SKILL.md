@@ -62,6 +62,6 @@ The owner and the reviewer can be the same person. For simple tasks, the lead do
 - **Test behavior.** A good test fails when the behavior breaks and passes when only the code inside changes. No test is better than a brittle one full of mocks.
 - **Safe to run twice.** For jobs, retries, webhooks and migrations, ask what happens if it runs twice or stops halfway.
 - **Remove before you add.** Delete dead code. When you replace something, move every caller and delete the old one in the same change.
-- **Use what the tool offers** before writing your own.
+- **Don't build what already exists.** Use the tool's own feature, or a well-known tool that's still maintained. Name any new tool in the PR.
 - **Write for people.** Someone new to the file should be able to follow it. Use plain names, group related things, and put values people will change in a named list. Error messages say what to do.
 - **Few comments.** Keep only license headers, public API docs, links, surprises from an outside dependency, and lint exceptions with a reason. Fix or rename the code instead of explaining it.

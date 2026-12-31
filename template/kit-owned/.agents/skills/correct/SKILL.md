@@ -17,7 +17,7 @@ Trace the first wrong decision. Which example, default or API made it easy? Chec
 ## 2. Fix at the highest rung that holds
 
 1. **Architecture or data model:** Give each piece of state one owner and each task one supported way. Hide internals so the wrong import fails. Replace hand-synced lists with one source of truth. Delete old ways and dead code.
-2. **Types or lint:** Make illegal states fail to compile. If bad code still compiles, add a rule to the repo's native linter whose error message names the exact file, type, or function to use instead. If existing code already breaks the rule, record those violations in the linter's own baseline or suppression file so that new ones fail.
+2. **Types or lint:** Make illegal states fail to compile. If bad code still compiles, add a rule to the repo's native linter whose error message names the exact file, type, or function to use instead. Look for an existing rule first, then a well-known plugin. If existing code already breaks the rule, record those violations in the linter's own baseline or suppression file so that new ones fail.
 3. **Behavioral test:** Write a test that fails when the behavior breaks and passes when only the internals change. Rewrite or delete brittle mock tests.
 4. **Prose rule in `AGENTS.md` (last resort):** Only for genuine judgment calls. Nothing fails when someone skips prose.
 
