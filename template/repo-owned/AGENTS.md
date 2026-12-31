@@ -24,7 +24,7 @@ Keep this table short. Move repeated prose rules into architecture, types, or li
 
 Do not edit between these markers manually; update via `eng-playbook/scripts/init-repo.sh --update`.
 
-- **Default workflow:** For any non-trivial task (investigation, bug fix, feature, refactor, or PR), read `.agents/skills/work/SKILL.md` first and follow the matching playbook under `.agents/skills/work/playbooks/`. Skip for trivial 1-line questions or typo fixes.
+- **Default workflow:** Do quick questions, typos and obvious small changes directly. For anything else, and for any change to sign-in, permissions, personal data, money, stored data or a shared API, read `.agents/skills/work/SKILL.md` first and follow the matching playbook under `.agents/skills/work/playbooks/`. If another agent gave you a brief, follow the brief.
 - **Explicit maintenance skills:**
   - Repeat mistake or recurring review comment (Rule of Two): `.agents/skills/correct/SKILL.md`
   - Live app verification (create / maintain): `.agents/skills/create-verification-skill/SKILL.md` / `.agents/skills/maintain-verification-skill/SKILL.md`
