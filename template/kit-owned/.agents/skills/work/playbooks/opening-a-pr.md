@@ -6,6 +6,7 @@
 
 - Remove dead code, unneeded guards, extra comments and unrelated edits.
 - Read each changed file from the top as a new developer would. Rename or restructure anything unclear.
+- If the PR is well over 1,000 changed lines, split it. If it's better as one, say why in the PR.
 - Make small commits in an order that's easy to review. Follow the repo's commit rules, or use `type(scope): subject`.
 
 ## 2. Check what else could break
