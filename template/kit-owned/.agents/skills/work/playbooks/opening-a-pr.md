@@ -29,7 +29,9 @@ Say how your test setup differs from real use: network, data, account or load. S
 
 ## 4. Write the PR
 
-Use the repo's template. Without one, use `What and why`, `Proof` and `How to test`. Add `Tradeoffs` or `Rollback` only when needed. Keep it under 40 lines, in plain words. Never include secrets or real personal data.
+Use the repo's template. Without one, use `What and why`, `Proof` and `How to test`. Add `Tradeoffs` or `Rollback` only when needed. Write it in plain words, short enough to read in a couple of minutes. Put long output in a collapsed section. Never include secrets or real personal data.
+
+If people will see the change, add screenshots or a short video, before and after. Attach them to the PR, don't commit them. If you can't attach them, say so in the PR.
 
 List any behavior that wasn't in the request, such as something copied from another project. Put work that must happen after merge in the team's tracker and link it.
 
