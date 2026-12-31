@@ -29,7 +29,7 @@ Say how your test setup differs from real use: network, data, account or load. S
 
 ## 4. Write the PR
 
-Use the repo's template. Without one, use `What and why`, `Proof` and `How to test`. Add `Tradeoffs` or `Rollback` only when needed. Write it in plain words, short enough to read in a couple of minutes. Put long output in a collapsed section. Never include secrets or real personal data.
+Use the repo's template. Without one, use `What and why`, `Proof` and `How to test`. Add `Tradeoffs` or `Rollback` only when needed. Write it in plain words, short enough to read in a couple of minutes. Put long output in a collapsed section.
 
 If people will see the change, add screenshots or a short video, before and after. Attach them to the PR, don't commit them. If you can't attach them, say so in the PR.
 
