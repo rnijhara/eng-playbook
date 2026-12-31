@@ -13,7 +13,7 @@ Open any agent session inside the target repo and say:
 ## Step 1: Inspect the repo first (do not quiz the human on things the repo answers)
 
 Read the repo before asking a single question:
-1. **Single-app vs. monorepo:** Check for `apps/`, workspaces in `package.json` / `turbo.json`, etc. When onboarding one app inside a shared monorepo, **always use `--subdir <path>`** so other apps are never impacted.
+1. **Single-app vs. monorepo:** Check for `apps/`, workspaces in `package.json` / `turbo.json`, etc. If your team owns the whole repo, install at the root and keep app rules in each app's `AGENTS.md`. If other teams own the rest, use `--subdir <path>` so their apps are never touched.
 2. **Existing agent setup, docs & CI:** Read root/app `AGENTS.md`, `CLAUDE.md`, `README.md`, `.claude/skills/`, `.cursor/rules/`, `.agents/skills/`, and `.github/workflows/`. Extract any non-obvious constraints already documented in the repo (toolchain pins, feature flags, read-only external stores, deploy caveats).
 3. **Build/test scripts & history:** Read `package.json` / `pyproject.toml` / `go.mod` / `Makefile` and the last ~50 commits (`git log --oneline -50 -- <scope>`). Watch for mutating scripts (such as `lint` running `eslint --fix`) and repeat fix patterns.
 4. **Native linters & typecheckers:** Read the configs the repo already has (ESLint, Biome, Ruff, mypy, `tsconfig.json`, `go vet`, etc.). For each starter guardrail in Step 2, note whether it is enforced, missing, or not applicable to the stack. Where one is missing, count today's violations with the repo's own tools, without changing files.
@@ -32,6 +32,7 @@ Ask only for choices the user has yet to make, and wait for the answers before c
    - No disabled or focused tests (`.skip`, `.only`, `xit`, `pytest.mark.skip` without a reason)
    - No unreasoned lint or type suppressions (`@ts-ignore`, `eslint-disable`, `# noqa`)
    - No unused imports, locals, or dead code
+   - No committed secrets (use the repo's or Git host's own scanner)
    - Non-mutating lint and format check in `./scripts/check`
 
    Ask once: *"Which missing guardrails should I enable? Choose all, name a subset, or choose none."* On brownfield repos, never recommend a rule that would dump a wall of existing errors. Recommend rules that are clean today, or the linter's own baseline or suppression file for the rest.
@@ -79,7 +80,8 @@ If it stops because an earlier kit version left files that no longer ship, show 
 1. Wire CI only if chosen in Step 2. For **local only**, leave `.github/workflows/` untouched. For **existing CI**, add `./<scope>scripts/check` to the existing job after its toolchain and dependency setup. For a **new workflow**, match the repo's toolchain/runtime pins and install dependencies before the check.
 2. If the repo already uses `CODEOWNERS`, mention in one line that it can also protect `scripts/check` and `AGENTS.md`. Do not edit it.
 3. Confirm no `<fill in>` or `TODO` stubs remain in `AGENTS.md` or `scripts/check`, and no temporary setup files were left behind.
-4. **Run `./<scope>scripts/check`** locally and prove it exits `0`. Fix any wiring error before handing off. For each guardrail you enabled, confirm a deliberate violation fails the check, then revert it.
+4. **Run `./<scope>scripts/check`** locally and prove it exits `0`. Fix any wiring error before handing off. For each guardrail you enabled, confirm a deliberate violation fails the check, then revert it. If the Git host scans for secrets, confirm it's switched on instead.
+5. **In a repo with several projects,** see whether `./<scope>scripts/check` silently skips a project that has no typecheck or test script. If it does, tell the user which ones and offer to make the check fail for new ones.
 
 ## Step 6: Optional live verification offer
 
