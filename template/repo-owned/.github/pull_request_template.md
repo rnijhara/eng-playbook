@@ -8,7 +8,7 @@
 UI: before and after screenshots, or a short video. Include mobile if the layout changed.
 Bug fix: the same steps failing before and passing after.
 Everything else: the command you ran and what it printed.
-Say what you didn't check. -->
+Say how your test setup differs from real use, and what you didn't check. -->
 
 ## How to test
 
