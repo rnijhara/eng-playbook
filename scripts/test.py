@@ -92,7 +92,7 @@ class StaticTest(unittest.TestCase):
             txt = s.read_text()
             self.assertTrue(txt.startswith("---\n") and "name:" in txt[:200] and "description:" in txt[:400], f"Bad frontmatter: {s}")
         playbooks = sorted((kit / "template/kit-owned/.agents/skills/work/playbooks").glob("*.md"))
-        self.assertEqual(len(playbooks), 5, f"Expected 5 work playbooks, got {len(playbooks)}")
+        self.assertEqual(len(playbooks), 8, f"Expected 8 work playbooks, got {len(playbooks)}")
 
 class TempDirTest(unittest.TestCase):
     def setUp(self):
@@ -334,7 +334,7 @@ class InstallerTest(TempDirTest):
         required = [
             *(f"{templates}/{name}" for name in ("AGENTS.md", "CLAUDE.md", "scripts/check", ".github/pull_request_template.md")),
             *(f"{copied_skills}/{name}/SKILL.md" for name in skill_names if name != "work"),
-            *(f"{copied_skills}/work/playbooks/{name}.md" for name in ("bug-fix", "feature", "investigation", "opening-a-pr", "refactoring")),
+            *(f"{copied_skills}/work/playbooks/{name}.md" for name in ("bug-fix", "build-and-check", "feature", "investigation", "large-work", "opening-a-pr", "prototype", "refactoring")),
         ]
         for path in required:
             (copy / path).rename(self.tmp / "aside")

@@ -10,25 +10,25 @@ When the same mistake or PR review comment happens twice, change the repo so the
 
 ## 1. Find the mistake classes
 
-Read recent commits, reverts, PR review comments, `AGENTS.md`, and comments explaining workarounds. Group mistakes by cause. Act when a mistake repeats or a reviewer explicitly flags it.
+Read recent commits, reverts, PR review comments, `AGENTS.md`, and comments explaining workarounds. Group mistakes by cause. Act once a mistake has happened twice.
 
 Trace the first wrong decision. Which example, default or API made it easy? Check what the contributor actually used and label guesses. Fix misleading examples at the source when in scope.
 
 ## 2. Fix at the highest rung that holds
 
 1. **Architecture or data model:** Give each piece of state one owner and each task one supported way. Hide internals so the wrong import fails. Replace hand-synced lists with one source of truth. Delete old ways and dead code.
-2. **Types or lint:** Make illegal states fail to compile. If bad code still compiles, add a rule to the repo's native linter whose error message names the exact file, type, or function to use instead. If existing code already breaks the rule, record those violations in the linter's own baseline or suppression file so that new ones fail.
-3. **Behavioral test:** Write a test that passes the Two-Edit Test (fails if observable behavior breaks; stays green if only internals change). Rewrite or delete brittle mock tests.
+2. **Types or lint:** Make illegal states fail to compile. If bad code still compiles, add a rule to the repo's native linter whose error message names the exact file, type, or function to use instead. Look for an existing rule first, then a well-known plugin. If existing code already breaks the rule, record those violations in the linter's own baseline or suppression file so that new ones fail.
+3. **Behavioral test:** Write a test that fails when the behavior breaks and passes when only the internals change. Rewrite or delete brittle mock tests.
 4. **Prose rule in `AGENTS.md` (last resort):** Only for genuine judgment calls. Nothing fails when someone skips prose.
 
-Justify [gate changes](../work/playbooks/opening-a-pr.md#5-reviewer-checklist-what-humans-check), including Rule Table edits, and obtain explicit approval from a human owner.
+Justify [gate changes](../work/playbooks/opening-a-pr.md#5-for-reviewers), including Rule Table edits, and obtain explicit approval from a human owner.
 
 ## 3. Prove and lock it in
 
 - Fix the highest-impact classes in small, separate commits.
 - **Replay a real past mistake.** Confirm the check fails for the intended reason, then passes on the fix and a similar legitimate case.
 - Wire the rule into `./scripts/check`. Verify the same rule in CI when configured. Identify local-only checks explicitly.
-- Inline exceptions use the linter's or type checker's own suppression syntax at the offending line, with a reason, an expiry date, and a human approver.
+- Inline exceptions use the linter's or type checker's own suppression syntax at the offending line, with a reason.
 
 ## 4. Review existing guidance
 

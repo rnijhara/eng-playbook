@@ -4,11 +4,16 @@
 
 ## Proof
 
-<!-- Show it working, using fictional data. Never just "tests pass".
-UI: before and after screenshots, or a short video. Include mobile if the layout changed.
-Bug fix: the same steps failing before and passing after.
-Everything else: the command you ran and what it printed.
-Say what you didn't check. -->
+<!-- One row for each thing this should do, must not change or must never do. Use fictional data. -->
+
+| It should | What happened | Proof |
+| :--- | :--- | :--- |
+| | | |
+
+<!-- If people will see the change, add screenshots or a short video, before and after.
+Bug fix: show the same steps failing before and passing after.
+Put the details in a collapsed section.
+Say how your test setup differs from real use, and what you didn't check. -->
 
 ## How to test
 

@@ -2,15 +2,11 @@
 
 # Playbook: Investigation
 
-Investigation requests are strictly read-only. Deliver a cited explanation or tradeoffs recommendation without editing files.
+Read only. Don't edit files.
 
-## Steps
+1. **Trace how it works** from the code. Point to `file:line`.
+2. **Read the history** when the reason matters: `git log`, `git blame` and PRs. Quote what people wrote. Say so when the record doesn't explain it.
+3. **Separate what you saw from what you think.** If running something would settle it, use `playbooks/prototype.md`.
+4. **Answer plainly.** For a choice, give a short comparison and one recommendation. Disagree if the question starts from something wrong.
 
-1. **Trace current behavior from source:** Read entry points, runtime flow, core types, and non-obvious edge cases. Cite exact `file:line` paths.
-2. **Check history when rationale matters:** Read `git log`, `git blame`, and PR descriptions/threads (`gh pr view`) for the files involved. Quote what authors actually wrote, label your own inferences explicitly as inferences, and state plainly when the record does not answer why.
-3. **Separate evidence from hypotheses:** List what you directly observed (code paths, logs, commits, reproduced output) separately from your hypotheses.
-4. **For options or design choices:** Return a short tradeoffs table and a clear recommendation. If an open question can be settled by a quick throwaway experiment instead of guessing, say so.
-
-## Done
-
-State the answer plainly, name the files/commits/data inspected, and stop without editing code. For "are we sure?" questions, give your real judgment with reasons and push back if the premise itself is wrong. Once findings point to a fix, switch to `playbooks/bug-fix.md` or `playbooks/feature.md`.
+If it leads to a change, switch to the matching playbook.

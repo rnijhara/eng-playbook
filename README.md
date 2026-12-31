@@ -18,7 +18,7 @@ It inspects your stack and history, asks a few setup choices (CI, starter guardr
 # Single-app repo (safe on brownfield repos)
 ./scripts/init-repo.sh /path/to/your-repo
 
-# Single app inside a monorepo (root files and other apps stay untouched)
+# One app in a monorepo that other teams share (root files and other apps stay untouched)
 ./scripts/init-repo.sh --subdir apps/web-app /path/to/monorepo
 
 # Pull kit updates later without touching repo-owned files
@@ -45,6 +45,7 @@ The kit ships no linter of its own. During bootstrap the agent compares this lis
 - No disabled or focused tests
 - No unreasoned lint or type suppressions
 - No unused imports, locals, or dead code
+- No committed secrets
 - Non-mutating lint and format check in `./scripts/check`
 
 On brownfield repos it counts current violations first and recommends rules that are clean today, or your linter's own baseline for the rest.
@@ -55,34 +56,32 @@ On brownfield repos it counts current violations first and recommends rules that
 
 Engineers only need to remember **one** skill: **`/work`** (and even if they forget, `AGENTS.md` automatically points every agent to `.agents/skills/work/SKILL.md` for non-trivial work).
 
-`work` holds the team's core engineering principles and automatically routes work to the right playbook under `.agents/skills/work/playbooks/`:
+`work` picks the route:
 
-| Stage | How it works | Skill / Playbook |
-| :--- | :--- | :--- |
-| **1. Intake** | Tickets state the **goal + pass/fail done check** in plain words (use a `decision` issue label for cross-PR architectural choices). | GitHub Issues / Linear |
-| **2. Understand** | Read-only trace of runtime behavior and git/PR history before touching unfamiliar code. | `work` -> `playbooks/investigation.md` |
-| **3. Build** | Enforces repro-first bug fixes, data-shape-first features, and contract-pinned refactors. | `work` -> `bug-fix.md`, `feature.md`, `refactoring.md` |
-| **4. Verify** | Single local/CI command (`./scripts/check`) + live app verification (`verify-<app>`) + opt-in formal verification (`verify-<property>`) for the scariest ~5%. | `scripts/check`, `create-verification-skill`, `create-formal-verification-skill` |
-| **5. Review & Ship** | Small, ordered commits, comment/slop cleanup, blast-radius check on high-risk seams, short PR briefing, human approval on gate files. | `work` -> `opening-a-pr.md` |
-| **6. Compound (Rule of Two)** | Any mistake or review comment seen **twice** becomes a permanent guardrail (architecture -> types/lint -> behavioral test -> Rule Table). | `correct`, `maintain-*-verification-skill` |
+| Task | What happens |
+| :--- | :--- |
+| **Simple** (a question, a typo, an obvious small change) | The agent answers or does it directly. No playbook. |
+| **Real work** (a bug, feature or refactor) | It follows a playbook. One agent builds it. Another reviews it, tries to break it and writes the proof. |
+| **Large** (more than one PR) | It lists the PRs in order and waits for a yes before coding. |
+
+The builder and the checker can be different tools or models. Without subagents, a fresh session does the check.
+
+What else is there:
+
+| Need | Skill / Playbook |
+| :--- | :--- |
+| Understand code before touching it | `work` -> `investigation.md` |
+| Settle a choice by trying it | `work` -> `prototype.md` |
+| Open a small PR with real proof | `work` -> `opening-a-pr.md` |
+| Check the live app | `create-verification-skill`, `maintain-verification-skill` |
+| Prove the riskiest rules (about 5% of code) | `create-formal-verification-skill`, `maintain-formal-verification-skill` |
+| Stop a mistake that happened twice | `correct` |
 
 ---
 
-## What Counts as Verification Proof
+## What Counts as Proof
 
-For a bug fix, a focused regression test can show the failure in Git history. Commit the failing test first and the fix immediately after it in the same PR. Include the failing and passing output from the same reproduction, even when there's no test to commit.
-
-For a behavior-preserving refactor, keep the pinned behavior checks and `./scripts/check` green after every step. Before merging any PR, verify that `./scripts/check` and all required CI checks pass on the final PR head.
-
-Use this bar when filling in `## Proof` on every PR:
-
-| Surface | Acceptable proof | Not acceptable |
-| :--- | :--- | :--- |
-| **Web UI** | Live flow run + screenshot/video (or visual diff) | "Looks good locally" |
-| **Backend / API** | Real HTTP request/response + stored DB readback | "Unit tests pass" |
-| **CLI / Script** | Real command invocation + stdout/exit code on a fixture | "It compiles" |
-| **Infra / CDK** | `synth` + `diff` + template/policy assertions + smoke check | "Template generated" |
-| **Performance** | Alternating before/after runs with median, range, and named limiter | Single warm run |
+Every PR has a small table: what the change should do, what happened and the proof. An agent that didn't write the code fills it in from its own runs, and a person decides whether to merge. The format is in [`opening-a-pr.md`](template/kit-owned/.agents/skills/work/playbooks/opening-a-pr.md#3-prove-it).
 
 ---
 
